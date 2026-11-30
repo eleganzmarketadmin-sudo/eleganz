@@ -117,7 +117,7 @@ export class AuthService {
   async me(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, fullName: true, email: true, phone: true, role: true, adminMenuItemsOverride: true },
+      select: { id: true, fullName: true, email: true, phone: true, role: true, themeAccent: true, adminMenuItemsOverride: true },
     });
     if (!user) {
       throw new UnauthorizedException("Compte introuvable.");
@@ -159,8 +159,9 @@ export class AuthService {
         ...(dto.fullName !== undefined ? { fullName: dto.fullName } : {}),
         ...(dto.email !== undefined ? { email: dto.email } : {}),
         ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+        ...(dto.themeAccent !== undefined ? { themeAccent: dto.themeAccent } : {}),
       },
-      select: { id: true, fullName: true, email: true, phone: true, role: true },
+      select: { id: true, fullName: true, email: true, phone: true, role: true, themeAccent: true },
     });
     return user;
   }

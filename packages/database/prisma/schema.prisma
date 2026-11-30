@@ -459,18 +459,39 @@ enum MenuAdmin {
   BOOST
 }
 
+// Thème de couleur personnel (30 nov. 2026, retour propriétaire : fond texturé
+// + "appropriation et flexibilité visuelle pour l'utilisateur", comme un
+// sélecteur de thème à la Outlook). Volontairement PERSISTÉ SUR LE COMPTE
+// (contrairement au mode clair/sombre de ThemeToggle.tsx, qui reste
+// volontairement local au navigateur) : décision explicite du propriétaire
+// pour que le choix suive la personne sur tous ses appareils. CLASSIQUE
+// (valeur par défaut) ne change rien à l'affichage actuel — chaque module
+// garde sa propre couleur de repère (cobalt/vert-paiement/or/flamme/magenta)
+// exactement comme aujourd'hui ; les trois autres thèmes appliquent UNE
+// même teinte à tous les espaces internes, y compris leur en-tête (choix
+// assumé par le propriétaire : voir le commentaire sur --color-module-accent
+// dans globals.css pour le compromis sur le repère "quel module ?" que ça
+// implique pour un compte qui navigue entre plusieurs espaces internes).
+enum ThemeAccent {
+  CLASSIQUE
+  ARDOISE
+  AMETHYSTE
+  LAGON
+}
+
 model User {
-  id            String   @id @default(uuid())
-  email         String?  @unique
-  phone         String?  @unique
+  id            String      @id @default(uuid())
+  email         String?     @unique
+  phone         String?     @unique
   passwordHash  String?
   role          UserRole
   fullName      String
-  locale        String   @default("fr")
+  locale        String      @default("fr")
+  themeAccent   ThemeAccent @default(CLASSIQUE)
   // Support admin (prompt du 12 oct. 2026, "Centre de pilotage" — gestion
   // des comptes utilisateurs) : un admin peut bloquer la connexion d'un
   // compte posant problème, sans jamais supprimer ses données.
-  isSuspended   Boolean  @default(false)
+  isSuspended   Boolean     @default(false)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
