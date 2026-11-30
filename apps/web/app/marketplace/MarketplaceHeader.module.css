@@ -15,6 +15,9 @@
   color: #fff;
   /* 15 nov. 2026 : voir le commentaire de LogoMark (Logo.tsx) — même cas
      que le filet magenta ci-dessous, pour le logo lui-même. */
+  /* Logo "ELEGANZ" toujours magenta ici (colonne), convention commune aux 7
+     coquilles (même valeur brute partout, jamais le thème de couleur
+     personnel ni la couleur de repère du module). */
   --logo-colonne: var(--color-magenta-sur-fonce);
   --logo-aretes: var(--color-cobalt-sur-fonce);
   /* 10 nov. 2026 : --color-encre-fixe ne se retourne JAMAIS avec le thème,
@@ -22,7 +25,7 @@
      ce filet flou en mode clair aussi (magenta brut sur encre-fixe :
      2.61:1 dans les deux thèmes). --color-magenta-sur-fonce est le jeton
      déjà prévu pour ce cas précis (texte/filet sur fond fixe-sombre). */
-  border-bottom: 2px solid var(--color-magenta-sur-fonce);
+  border-bottom: 2px solid var(--color-module-accent-sur-fonce, var(--color-magenta-sur-fonce));
 }
 
 .groupeMarque {
@@ -46,7 +49,7 @@
    décliné ici en magenta pour rester cohérent avec le quartier magenta du
    logo et avec le bloc "ELEGANZ Market" de la page d'accueil. */
 .nomModule {
-  color: var(--color-magenta-sur-fonce);
+  color: var(--color-module-accent-sur-fonce, var(--color-magenta-sur-fonce));
   font-weight: 600;
   font-size: 0.9em;
 }
@@ -180,7 +183,7 @@
   display: none;
   background: var(--color-surface);
   color: var(--color-ink);
-  border-bottom: 2px solid var(--color-magenta-texte);
+  border-bottom: 2px solid var(--color-module-accent-texte, var(--color-magenta-texte));
 }
 
 .panier {
@@ -208,7 +211,7 @@
 }
 
 .compteur {
-  background: var(--color-magenta);
+  background: var(--color-module-accent, var(--color-magenta));
   color: #fff;
   font-size: 0.75rem;
   padding: 1px 6px;
@@ -444,7 +447,7 @@
     /* --color-magenta-texte (pas -sur-fonce) : ce bouton repose sur
        --color-surface, qui se retourne avec le thème — même convention que
        .boutonNavMobile dans les autres coquilles (voir leur commentaire). */
-    border-top: 2px solid var(--color-magenta-texte);
+    border-top: 2px solid var(--color-module-accent-texte, var(--color-magenta-texte));
     background: var(--color-surface);
     color: var(--color-ink);
     font-weight: 600;

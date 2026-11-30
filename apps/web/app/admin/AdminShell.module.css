@@ -29,7 +29,7 @@
      sans lire le texte (voir le commentaire dans globals.css). L'or brut
      reste déjà lisible sur ce fond fixe-sombre, pas besoin de variante
      -sur-fonce ici (voir le commentaire de --color-or-texte). */
-  border-bottom: 2px solid var(--color-or);
+  border-bottom: 2px solid var(--color-module-accent, var(--color-or));
 }
 
 .groupeMarque {
@@ -46,7 +46,7 @@
 }
 
 .marque span {
-  color: var(--color-or);
+  color: var(--color-module-accent, var(--color-or));
 }
 
 .deconnexion {
@@ -61,7 +61,7 @@
 .nav {
   display: flex;
   background: var(--color-surface);
-  border-bottom: 2px solid var(--color-or);
+  border-bottom: 2px solid var(--color-module-accent, var(--color-or));
   /* 19 nov. 2026 (signalement : "les menus regroupés ne déroulent pas au
      clic") — cette règle était `overflow-x: auto` (ajoutée le 15 oct. 2026
      pour les 19 onglets à plat qui débordaient du conteneur flex). Piège
@@ -106,12 +106,12 @@
 }
 
 .navLienActif {
-  background: var(--color-or);
+  background: var(--color-module-accent, var(--color-or));
   color: var(--color-encre-fixe);
 }
 
 .navLienActif:hover {
-  background: var(--color-or);
+  background: var(--color-module-accent, var(--color-or));
 }
 
 .enteteActions {
@@ -279,7 +279,7 @@
     width: 100%;
     padding: var(--espace-3) var(--espace-4);
     border: none;
-    border-bottom: 2px solid var(--color-or);
+    border-bottom: 2px solid var(--color-module-accent, var(--color-or));
     background: var(--color-surface);
     color: var(--color-ink);
     font-weight: 600;

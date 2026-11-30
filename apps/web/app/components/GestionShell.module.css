@@ -19,6 +19,10 @@
      fixe-sombre, la colonne du logo (alors Encre) se fondait dans le fond,
      et les arêtes (Cobalt brut) tombaient à ~1.8:1. */
   --logo-colonne: var(--color-magenta-sur-fonce);
+  /* Logo "ELEGANZ" toujours cobalt, quel que soit le module — convention
+     commune aux 7 coquilles (même valeur brute partout, jamais le thème de
+     couleur personnel ni la couleur de repère du module) : la marque reste
+     visuellement stable, seul l'habillage autour d'elle change. */
   --logo-aretes: var(--color-cobalt-sur-fonce);
   display: flex;
   align-items: center;
@@ -27,7 +31,7 @@
   /* 20 nov. 2026 (différenciation visuelle des modules) : même couleur que
      .marque span ci-dessous, pour que l'identité du module se voie même
      sans lire le texte (voir le commentaire dans globals.css). */
-  border-bottom: 2px solid var(--color-cobalt-sur-fonce);
+  border-bottom: 2px solid var(--color-module-accent-sur-fonce, var(--color-cobalt-sur-fonce));
 }
 
 .marqueBloc {
@@ -43,7 +47,7 @@
 }
 
 .marque span {
-  color: var(--color-cobalt-sur-fonce);
+  color: var(--color-module-accent-sur-fonce, var(--color-cobalt-sur-fonce));
 }
 
 .boutiqueNom {
@@ -123,7 +127,7 @@
      filet devenait presque invisible en mode sombre (surface très proche
      du cobalt brut en luminosité) ; --color-cobalt-texte reste lisible
      dans les deux modes. */
-  border-bottom: 2px solid var(--color-cobalt-texte);
+  border-bottom: 2px solid var(--color-module-accent-texte, var(--color-cobalt-texte));
   /* 19 nov. 2026 (signalement : "les menus regroupés ne déroulent pas au
      clic") — cette règle était `overflow-x: auto` (+ défilement tactile,
      ajoutée le 20 oct. 2026 pour les 12 onglets qui débordaient toujours
@@ -201,12 +205,12 @@
 }
 
 .navLienActif {
-  background: var(--color-cobalt);
+  background: var(--color-module-accent, var(--color-cobalt));
   color: #fff;
 }
 
 .navLienActif:hover {
-  background: var(--color-cobalt-dark);
+  background: var(--color-module-accent-dark, var(--color-cobalt-dark));
 }
 
 /* Bouton de repli de la barre d'onglets, téléphone uniquement (21 nov. 2026,
@@ -429,7 +433,7 @@
     width: 100%;
     padding: var(--espace-3) var(--espace-4);
     border: none;
-    border-bottom: 2px solid var(--color-cobalt-texte);
+    border-bottom: 2px solid var(--color-module-accent-texte, var(--color-cobalt-texte));
     background: var(--color-surface);
     color: var(--color-ink);
     font-weight: 600;

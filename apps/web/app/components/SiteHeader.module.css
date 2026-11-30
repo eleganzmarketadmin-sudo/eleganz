@@ -56,7 +56,11 @@
 
 .navLienActif {
   color: var(--color-ink);
-  border-bottom-color: var(--color-cobalt-texte);
+  /* Lien de nav actif — accent générique (pas une couleur de repère de
+     module : cette page n'appartient à aucun module interne), donc suit
+     directement le thème de couleur personnel comme les boutons/liens
+     génériques ailleurs sur la plateforme. */
+  border-bottom-color: var(--color-module-accent-texte, var(--color-cobalt-texte));
 }
 
 .actions {

@@ -82,6 +82,34 @@
   --graphique-ca: #3f6bc4;
   --graphique-marge: #c99a1f;
 
+  /* Fond texturé (30 nov. 2026, retour propriétaire : "même lorsque c'est le
+     thème sombre le fond est granulé et a des motifs, pareil lorsque le
+     fond est clair") — un seul jeton qui se retourne avec le thème comme
+     les autres ci-dessous, consommé par le motif de points posé sur `body`
+     plus bas dans ce fichier ; une seule règle à maintenir pour les deux
+     modes plutôt que deux images séparées. */
+  --color-grain: rgba(21, 23, 28, 0.1);
+
+  /* Thème de couleur personnel (30 nov. 2026, même retour propriétaire :
+     "rajouter des thèmes qui vont changer les couleurs de la plateforme...
+     appropriation et flexibilité visuelle pour l'utilisateur", comme un
+     sélecteur à la Outlook) — famille de jetons PARTAGÉE entre toutes les
+     coquilles internes (Gestion/Comptable/Admin/Livreur/Marketplace),
+     VOLONTAIREMENT NON DÉFINIE ICI : tant qu'aucun thème alternatif n'est
+     choisi (data-theme-accent absent, ou ="classique"), chaque coquille
+     retombe sur sa propre couleur de repère actuelle via la syntaxe
+     `var(--color-module-accent, <sa-couleur-habituelle>)` — voir chaque
+     *Shell.module.css. Seuls les thèmes "ardoise"/"amethyste"/"lagon"
+     ci-dessous définissent réellement --color-module-accent(-texte/
+     -sur-fonce/-dark), ce qui fait basculer TOUTES les coquilles sur la
+     même teinte à la fois — demande explicite du propriétaire : le thème
+     personnel recolore aussi l'en-tête de chaque module interne, pas
+     seulement les boutons/liens génériques. Compromis assumé : un compte
+     qui navigue entre plusieurs espaces internes (ex. staff boutique qui
+     fait aussi de la comptabilité) verra alors la même couleur partout —
+     le repère "quel module ?" reste porté par le libellé texte de chaque
+     en-tête ("ELEGANZ Gestion"/"ELEGANZ Comptable"...), pas par la couleur. */
+
   --color-surface: #ffffff;
   --color-surface-muted: var(--color-toile);
   /* 10 nov. 2026 (signalement : filets de champs/cartes trop flous, en
@@ -149,6 +177,10 @@
      surface retournée). */
   --graphique-marge: #9c7622;
 
+  /* Grain plus clair sur une surface sombre, même logique que les autres
+     retournements de ce bloc. */
+  --color-grain: rgba(255, 255, 255, 0.07);
+
   color-scheme: dark;
 }
 
@@ -167,8 +199,78 @@
     --color-magenta-texte: #cb7fa7;
     --color-vert-paiement-texte: #79a084;
     --graphique-marge: #9c7622;
+    --color-grain: rgba(255, 255, 255, 0.07);
 
     color-scheme: dark;
+  }
+}
+
+/* Thèmes de couleur personnels (30 nov. 2026) — voir le commentaire sur
+   --color-module-accent dans :root ci-dessus pour le principe général.
+   Chaque thème définit sa teinte "remplissage" (fonds de bouton/en-tête,
+   identique dans les deux modes clair/sombre — même convention que les
+   jetons de marque bruts, --color-cobalt etc., qui ne se retournent jamais)
+   et sa variante "texte sur surface neutre" qui, elle, se retourne (claire
+   par défaut ci-dessous, éclaircie en mode sombre dans les blocs
+   [data-theme="dark"] qui suivent) — même répartition que cobalt/magenta/
+   flamme/vert-paiement plus haut dans ce fichier. -sur-fonce (texte sur
+   --color-encre-fixe, toujours sombre quel que soit le thème) part de la
+   même valeur éclaircie que -texte en mode sombre, comme --color-cobalt-
+   sur-fonce le fait déjà pour le cobalt. -dark (survol) est une teinte
+   plus sombre que le remplissage, même rôle que --color-cobalt-dark pour
+   Gestion. Valeurs contrôlées (script de contraste, seuils AA) : >= 4.5:1
+   pour chaque usage réel (texte blanc sur remplissage, texte de lien sur
+   surface neutre dans les deux modes, texte sur --color-encre-fixe). */
+:root[data-theme-accent="ardoise"] {
+  --color-module-accent: #3e4654;
+  --color-module-accent-texte: #3e4654;
+  --color-module-accent-sur-fonce: #3e4654;
+  --color-module-accent-dark: #2d333d;
+}
+
+:root[data-theme-accent="amethyste"] {
+  --color-module-accent: #5b3e86;
+  --color-module-accent-texte: #5b3e86;
+  --color-module-accent-sur-fonce: #5b3e86;
+  --color-module-accent-dark: #47316b;
+}
+
+:root[data-theme-accent="lagon"] {
+  --color-module-accent: #0f6b6b;
+  --color-module-accent-texte: #0f6b6b;
+  --color-module-accent-sur-fonce: #0f6b6b;
+  --color-module-accent-dark: #0b5555;
+}
+
+:root[data-theme-accent="ardoise"][data-theme="dark"] {
+  --color-module-accent-texte: #9aa7b8;
+  --color-module-accent-sur-fonce: #9aa7b8;
+}
+
+:root[data-theme-accent="amethyste"][data-theme="dark"] {
+  --color-module-accent-texte: #b79bdb;
+  --color-module-accent-sur-fonce: #b79bdb;
+}
+
+:root[data-theme-accent="lagon"][data-theme="dark"] {
+  --color-module-accent-texte: #5fb8b5;
+  --color-module-accent-sur-fonce: #5fb8b5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme-accent="ardoise"]:not([data-theme="light"]) {
+    --color-module-accent-texte: #9aa7b8;
+    --color-module-accent-sur-fonce: #9aa7b8;
+  }
+
+  :root[data-theme-accent="amethyste"]:not([data-theme="light"]) {
+    --color-module-accent-texte: #b79bdb;
+    --color-module-accent-sur-fonce: #b79bdb;
+  }
+
+  :root[data-theme-accent="lagon"]:not([data-theme="light"]) {
+    --color-module-accent-texte: #5fb8b5;
+    --color-module-accent-sur-fonce: #5fb8b5;
   }
 }
 
@@ -207,7 +309,14 @@ body {
 }
 
 body {
-  background: var(--color-toile);
+  background-color: var(--color-toile);
+  /* Fond texturé (30 nov. 2026) — motif de points en CSS pur (pas d'image à
+     charger), via --color-grain qui se retourne avec le thème juste au-
+     dessus dans ce fichier : une seule règle couvre le clair et le sombre.
+     background-size doit rester synchronisé avec le rayon du dégradé
+     ci-dessous si jamais modifié. */
+  background-image: radial-gradient(circle, var(--color-grain) 1.2px, transparent 1.6px);
+  background-size: 22px 22px;
   color: var(--color-ink);
   font-family: var(--font-body), "IBM Plex Sans", system-ui, sans-serif;
   font-size: 16px;
