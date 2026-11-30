@@ -7,6 +7,7 @@ import { ServiceWorkerRegistration } from "./components/ServiceWorkerRegistratio
 import { ChunkErrorRecovery } from "./components/ChunkErrorRecovery";
 import { VersionWatcher } from "./components/VersionWatcher";
 import { SCRIPT_INIT_THEME } from "./components/ThemeToggle";
+import { SCRIPT_INIT_THEME_ACCENT } from "./components/ThemeAccent";
 import { LocaleProvider } from "./lib/i18n/LocaleContext";
 import "./globals.css";
 
@@ -59,6 +60,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Applique le thème enregistré avant le premier rendu — évite le
             flash d'un mauvais thème (voir ThemeToggle.tsx). */}
         <script dangerouslySetInnerHTML={{ __html: SCRIPT_INIT_THEME }} />
+        {/* 30 nov. 2026 (retour propriétaire — thème de couleur personnel) :
+            même mécanisme, pour l'attribut data-theme-accent. Pose la
+            dernière valeur CONNUE EN CACHE LOCAL avant le premier rendu ;
+            AuthProvider (lib/auth.tsx) resynchronise ensuite avec le compte
+            après /auth/me, qui reste la source de vérité (voir
+            ThemeAccent.tsx). */}
+        <script dangerouslySetInnerHTML={{ __html: SCRIPT_INIT_THEME_ACCENT }} />
       </head>
       <body suppressHydrationWarning>
         <ServiceWorkerRegistration />

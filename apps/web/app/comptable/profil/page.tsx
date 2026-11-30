@@ -4,12 +4,18 @@ import { useEffect, useState } from "react";
 import { ComptableShell } from "../ComptableShell";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { SelecteurAccent } from "../../components/ThemeAccent";
 import styles from "./page.module.css";
 
 interface Compte {
   fullName: string;
   email: string | null;
   phone: string | null;
+  // 30 nov. 2026 (retour propriétaire — thème de couleur personnel) : voir
+  // ThemeAccent.tsx. Optionnel côté type uniquement par prudence (TOUT
+  // compte a une valeur par défaut côté serveur, jamais null/absent en
+  // pratique — voir User.themeAccent dans schema.prisma).
+  themeAccent?: string | null;
 }
 
 // Page "Mon compte" d'ELEGANZ Mon assistant (demande du 16 oct. 2026, point
@@ -119,6 +125,7 @@ function ProfilContent() {
             </div>
           </>
         )}
+        <SelecteurAccent valeurActuelle={compte?.themeAccent} />
       </div>
     </div>
   );

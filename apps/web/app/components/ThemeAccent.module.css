@@ -1,0 +1,70 @@
+/* Sélecteur de thème de couleur personnel (30 nov. 2026, retour propriétaire
+   — voir le commentaire sur --color-module-accent dans globals.css).
+   Pastilles carrées, sans rayon (--rayon: 0px, système de design), comme
+   tous les boutons de la plateforme — jamais de pastille ronde, qui
+   détonnerait avec l'esthétique anguleuse déjà en place partout ailleurs. */
+
+.bloc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin-top: var(--espace-2);
+}
+
+.titre {
+  font-weight: 600;
+  color: var(--color-ink);
+  font-size: 0.9375rem;
+}
+
+.pastilles {
+  display: flex;
+  gap: var(--espace-3);
+}
+
+.pastille {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border: 2px solid var(--color-border-forte);
+  cursor: pointer;
+  padding: 0;
+  position: relative;
+}
+
+.pastille:hover {
+  border-color: var(--color-ink);
+}
+
+.pastille:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* Thème "Classique" : pas une seule teinte (chaque module garde la sienne),
+   donc pas d'aplat uni comme les trois autres — un quadrillage des 4
+   couleurs de repère de module existantes, pour montrer visuellement "ça
+   varie selon l'endroit" plutôt que de faire croire à une 5e couleur unie. */
+.pastilleClassique {
+  background:
+    linear-gradient(135deg, var(--color-cobalt) 50%, transparent 50%),
+    linear-gradient(135deg, transparent 50%, var(--color-vert-paiement) 50%);
+  background-size: 50% 50%;
+  background-repeat: repeat;
+}
+
+.pastilleActive {
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-ink);
+}
+
+.aide {
+  font-size: 0.8125rem;
+  color: var(--color-texte-muted);
+}
+
+.erreur {
+  font-size: 0.8125rem;
+  color: var(--color-flamme-texte);
+}

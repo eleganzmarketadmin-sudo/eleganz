@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LivreurShell } from "../LivreurShell";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { SelecteurAccent } from "../../components/ThemeAccent";
 import styles from "./page.module.css";
 
 interface DriverProfile {
@@ -11,7 +12,10 @@ interface DriverProfile {
   verified: boolean;
   billingStatus: string;
   freeTrialStartedAt: string | null;
-  user: { fullName: string; email: string | null; phone: string | null };
+  // `themeAccent` (30 nov. 2026, retour propriétaire — thème de couleur
+  // personnel, voir ThemeAccent.tsx) : propriété du compte ELEGANZ, pas du
+  // profil livreur — logée ici dans `user` comme fullName/email/phone.
+  user: { fullName: string; email: string | null; phone: string | null; themeAccent?: string | null };
 }
 
 const CLES_FACTURATION: Record<string, string> = {
@@ -268,6 +272,7 @@ function ProfilContent() {
               </div>
             </>
           )}
+          <SelecteurAccent valeurActuelle={profil.user.themeAccent} />
 
           <div className={styles.champ}>
             <span className={styles.champLabel}>{t("livr_zone")}</span>

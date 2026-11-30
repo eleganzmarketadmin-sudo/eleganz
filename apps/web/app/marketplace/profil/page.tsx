@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "../../lib/auth";
 import { api, ApiError, getToken } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { SelecteurAccent } from "../../components/ThemeAccent";
 import styles from "./page.module.css";
 
 interface Address {
@@ -20,6 +21,9 @@ interface Compte {
   fullName: string;
   email: string | null;
   phone: string | null;
+  // 30 nov. 2026 (retour propriétaire — thème de couleur personnel) : voir
+  // ThemeAccent.tsx.
+  themeAccent?: string | null;
 }
 
 /**
@@ -210,6 +214,7 @@ function ProfilContent() {
             </div>
           </>
         )}
+        <SelecteurAccent valeurActuelle={compte?.themeAccent} />
       </section>
 
       <section className={styles.section} id="adresses">

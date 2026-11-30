@@ -9,6 +9,7 @@ import { ZonesLivraison } from "../../components/ZonesLivraison";
 import { SECTEURS_ACTIVITE } from "../../lib/secteurs-activite";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { formatMoney, formatDate } from "../../lib/money";
+import { SelecteurAccent } from "../../components/ThemeAccent";
 import styles from "./page.module.css";
 
 interface ShopDetails {
@@ -55,6 +56,9 @@ interface Compte {
   fullName: string;
   email: string | null;
   phone: string | null;
+  // 30 nov. 2026 (retour propriétaire — thème de couleur personnel) : voir
+  // ThemeAccent.tsx.
+  themeAccent?: string | null;
 }
 
 interface BouquetGestion {
@@ -815,6 +819,7 @@ function ParametresContent() {
             </button>
           </>
         )}
+        <SelecteurAccent valeurActuelle={compte?.themeAccent} />
       </section>
 
       <section className={styles.section}>

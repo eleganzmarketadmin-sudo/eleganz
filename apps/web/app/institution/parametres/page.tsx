@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { InstitutionShell } from "../InstitutionShell";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { SelecteurAccent } from "../../components/ThemeAccent";
 import styles from "../page.module.css";
 
 interface ProfilParametres {
@@ -13,6 +14,22 @@ interface ProfilParametres {
   logoUrl?: string | null;
   headerNote?: string | null;
   footerNote?: string | null;
+}
+
+// 30 nov. 2026 (retour propriétaire — thème de couleur personnel, voir
+// ThemeAccent.tsx) : identité PERSONNELLE de la personne connectée
+// (/auth/me), distincte de `ProfilParametres` ci-dessus qui décrit
+// l'institution elle-même (/institution-portal/me). Avant ce chantier, le
+// portail Institution n'avait AUCUNE page éditant cette identité
+// individuelle (trou relevé pendant l'exploration du plan) — on la rajoute
+// ici en un petit bloc "Mon compte", même pattern que les autres espaces
+// (marketplace/profil, (gestion)/parametres, admin/parametres,
+// comptable/profil, livreur/profil).
+interface CompteIndividuel {
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  themeAccent?: string | null;
 }
 
 /**
@@ -44,6 +61,52 @@ function ParametresInstitutionContenu() {
 
   const [televersementLogoEnCours, setTeleversementLogoEnCours] = useState(false);
   const inputLogoRef = useRef<HTMLInputElement>(null);
+
+  // "Mon compte" (30 nov. 2026, voir le commentaire de CompteIndividuel
+  // ci-dessus) — état et soumission entièrement séparés du formulaire
+  // d'identité de l'institution ci-dessous, même convention que partout
+  // ailleurs sur cette page (une section logique = un état à elle).
+  const [compte, setCompte] = useState<CompteIndividuel | null>(null);
+  const [editionCompte, setEditionCompte] = useState(false);
+  const [nomEdite, setNomEdite] = useState("");
+  const [emailEdite, setEmailEdite] = useState("");
+  const [telephoneEdite, setTelephoneEdite] = useState("");
+  const [enregistrementCompte, setEnregistrementCompte] = useState(false);
+  const [erreurCompte, setErreurCompte] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.get<CompteIndividuel>("/auth/me").then(setCompte).catch(() => {
+      // Non bloquant : sans ces infos, les réglages de l'institution
+      // ci-dessous restent utilisables.
+    });
+  }, []);
+
+  function ouvrirEditionCompte() {
+    setNomEdite(compte?.fullName ?? "");
+    setEmailEdite(compte?.email ?? "");
+    setTelephoneEdite(compte?.phone ?? "");
+    setErreurCompte(null);
+    setEditionCompte(true);
+  }
+
+  async function enregistrerCompte(e: React.FormEvent) {
+    e.preventDefault();
+    setEnregistrementCompte(true);
+    setErreurCompte(null);
+    try {
+      const miseAJour = await api.patch<CompteIndividuel>("/auth/me", {
+        fullName: nomEdite.trim() || undefined,
+        email: emailEdite.trim() || undefined,
+        phone: telephoneEdite.trim() || undefined,
+      });
+      setCompte(miseAJour);
+      setEditionCompte(false);
+    } catch (err) {
+      setErreurCompte(err instanceof ApiError ? err.message : t("profil_erreurEnregistrement"));
+    } finally {
+      setEnregistrementCompte(false);
+    }
+  }
 
   useEffect(() => {
     setChargement(true);
@@ -120,6 +183,57 @@ function ParametresInstitutionContenu() {
   return (
     <div>
       <h1 className={styles.titre}>{t("inst_nav_parametres")}</h1>
+
+      <section className={styles.section}>
+        <h2 className={styles.sousTitre}>{t("profil_informationsCompte")}</h2>
+        {erreurCompte && <div className={styles.erreur}>{erreurCompte}</div>}
+
+        {editionCompte ? (
+          <form className={styles.formulaireVertical} onSubmit={enregistrerCompte}>
+            <div className={styles.champ}>
+              <label htmlFor="nomCompte">{t("activites_nom")}</label>
+              <input id="nomCompte" value={nomEdite} onChange={(e) => setNomEdite(e.target.value)} />
+            </div>
+            <div className={styles.champ}>
+              <label htmlFor="emailCompte">{t("profil_email")}</label>
+              <input id="emailCompte" type="email" value={emailEdite} onChange={(e) => setEmailEdite(e.target.value)} />
+            </div>
+            <div className={styles.champ}>
+              <label htmlFor="telephoneCompte">{t("profil_telephone")}</label>
+              <input
+                id="telephoneCompte"
+                value={telephoneEdite}
+                onChange={(e) => setTelephoneEdite(e.target.value)}
+                placeholder={t("profil_placeholderTelephone")}
+              />
+            </div>
+            <div style={{ display: "flex", gap: "var(--espace-3)" }}>
+              <button className={styles.bouton} type="submit" disabled={enregistrementCompte}>
+                {enregistrementCompte ? t("profil_enregistrementEnCours") : t("action_enregistrer")}
+              </button>
+              <button className={styles.boutonSecondaire} type="button" onClick={() => setEditionCompte(false)}>
+                {t("action_annuler")}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div className={styles.champ}>
+              <span>{t("activites_nom")} : {compte?.fullName ?? "…"}</span>
+            </div>
+            <div className={styles.champ}>
+              <span>{t("profil_email")} : {compte?.email ?? t("profil_nonRenseigne")}</span>
+            </div>
+            <div className={styles.champ}>
+              <span>{t("profil_telephone")} : {compte?.phone ?? t("profil_nonRenseigne")}</span>
+            </div>
+            <button className={styles.boutonSecondaire} onClick={ouvrirEditionCompte}>
+              {t("profil_modifier")}
+            </button>
+          </>
+        )}
+        <SelecteurAccent valeurActuelle={compte?.themeAccent} />
+      </section>
 
       <section className={styles.section}>
         <h2 className={styles.sousTitre}>{t("instParam_sectionTitre")}</h2>

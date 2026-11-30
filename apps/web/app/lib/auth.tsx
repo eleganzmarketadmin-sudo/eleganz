@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { usePathname } from "next/navigation";
 import { api, ApiError, espaceAuth, getToken, setToken } from "./api";
 import { marquerActiviteEspace, useDeconnexionInactivite } from "./useDeconnexionInactivite";
+import { appliquerThemeAccent } from "../components/ThemeAccent";
 
 export interface AuthUser {
   id: string;
@@ -158,6 +159,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setUser(null);
   }, []);
+
+  // 30 nov. 2026 (retour propriétaire — thème de couleur personnel) :
+  // resynchronise l'attribut data-theme-accent avec le compte dès qu'une
+  // session démarre, plutôt que d'attendre que la personne visite une page
+  // de profil — sinon le thème resterait "Classique" (valeur du script
+  // d'init, voir ThemeAccent.tsx) partout ailleurs sur la plateforme tant
+  // qu'elle n'a pas ouvert ses réglages. Dépend de `user?.id` (pas de
+  // `pathname`, contrairement à l'effet de décodage du jeton ci-dessus) pour
+  // ne s'exécuter qu'une fois par connexion, pas à chaque navigation.
+  useEffect(() => {
+    if (!user?.id) return;
+    let annule = false;
+    api
+      .get<{ themeAccent?: string }>("/auth/me")
+      .then((compte) => {
+        if (!annule) appliquerThemeAccent(compte.themeAccent);
+      })
+      .catch(() => {
+        // Pas grave ici : la valeur déjà posée par le script d'init (cache
+        // local, ou "Classique" par défaut) reste affichée — ce n'est qu'une
+        // resynchronisation, pas un chargement bloquant.
+      });
+    return () => {
+      annule = true;
+    };
+  }, [user?.id]);
 
   // Déconnexion automatique après inactivité prolongée (signalement du
   // 11 nov. 2026) — branchée ici une seule fois plutôt que dans chaque
