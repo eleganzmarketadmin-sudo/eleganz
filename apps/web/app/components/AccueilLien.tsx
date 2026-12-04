@@ -15,17 +15,33 @@ import styles from "./AccueilLien.module.css";
  * repliable de chaque coquille (fond clair/sombre selon le thème, jamais
  * le fond sombre fixe de la barre d'en-tête). Sans ce prop, comportement
  * strictement inchangé (icône + texte sur fond sombre fixe de l'en-tête).
+ *
+ * `href`/`label`/`titre`/`icone` (4 déc. 2026, retour propriétaire — page
+ * boutique partagée) : surcharges optionnelles, toutes avec une valeur par
+ * défaut identique au comportement d'origine — les 5 coquilles (Gestion,
+ * Admin, Comptable, Livreur, Institution) continuent d'appeler `<AccueilLien
+ * />` sans argument et restent donc strictement inchangées. Seul
+ * MarketplaceHeader s'en sert, pour remplacer ce lien par "Parcourir la
+ * vitrine" sur une page boutique (voir son propre commentaire) — un
+ * acheteur arrivé par un lien de boutique partagé ne doit pas être renvoyé
+ * vers l'accueil ELEGANZ par ce qui ressemble au même bouton qu'ailleurs.
  */
-export function AccueilLien({ etiquette }: { etiquette?: boolean } = {}) {
+export function AccueilLien({
+  etiquette,
+  href = "/",
+  label = "Accueil",
+  titre = "Retour à la page d'accueil ELEGANZ",
+  icone = "←",
+}: { etiquette?: boolean; href?: string; label?: string; titre?: string; icone?: string } = {}) {
   return (
     <Link
-      href="/"
+      href={href}
       className={etiquette ? styles.lienEtiquette : styles.lien}
-      title="Retour à la page d'accueil ELEGANZ"
-      aria-label="Retour à la page d'accueil ELEGANZ"
+      title={titre}
+      aria-label={titre}
     >
-      <span aria-hidden="true">←</span>
-      <span className={etiquette ? undefined : styles.texte}>Accueil</span>
+      <span aria-hidden="true">{icone}</span>
+      <span className={etiquette ? undefined : styles.texte}>{label}</span>
     </Link>
   );
 }

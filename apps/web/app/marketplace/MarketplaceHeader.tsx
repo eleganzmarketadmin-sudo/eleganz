@@ -121,6 +121,25 @@ export function MarketplaceHeader() {
   const nav = useVoletRepliable(pathname);
   const options = useVoletRepliable(pathname);
 
+  // Page boutique partagée (retour propriétaire du 4 déc. 2026) : un
+  // acheteur qui arrive par le lien direct d'une boutique (WhatsApp, etc.)
+  // doit rester dans cette boutique plutôt que d'être aiguillé vers
+  // l'accueil Marketplace. Le lien "Accueil" du menu devient donc "Parcourir
+  // la vitrine", qui défile vers les produits de CETTE boutique (ancre
+  // #produits sur la même page) au lieu de quitter la boutique — voir
+  // AccueilLien.tsx pour les props de surcharge. Hors page boutique,
+  // comportement par défaut strictement inchangé (`surchargeAccueil`
+  // reste `undefined`, donc `{...undefined}` ne change rien).
+  const pageBoutique = pathname.match(/^\/marketplace\/boutique\/([^/]+)/);
+  const surchargeAccueil = pageBoutique
+    ? {
+        href: `/marketplace/boutique/${pageBoutique[1]}#produits`,
+        label: t("market_parcourirVitrine"),
+        titre: t("market_parcourirVitrineTitre"),
+        icone: "🛍️",
+      }
+    : undefined;
+
   return (
     // Enveloppe sticky (retour client du 12 nov. 2026 : "l'en-tête doit
     // rester figée pendant la navigation et le défilement") — l'en-tête de
@@ -143,7 +162,7 @@ export function MarketplaceHeader() {
               simples, sans état) dans la barre de nav mobile séparée
               ci-dessous, avec son propre bouton de repli. */}
           <div className={styles.grpNavPrincipal}>
-            <AccueilLien />
+            <AccueilLien {...surchargeAccueil} />
             <Link href="/marketplace/boutiques">{t("market_boutiques")}</Link>
             <Link href="/marketplace/experts">{t("accueil_trouverUnExpert")}</Link>
           </div>
@@ -249,7 +268,7 @@ export function MarketplaceHeader() {
         id="market-nav-mobile"
         className={`${styles.navMobile} ${nav.ouvert ? styles.navMobileOuvert : ""}`}
       >
-        <AccueilLien etiquette />
+        <AccueilLien etiquette {...surchargeAccueil} />
         <Link href="/marketplace/boutiques" className={styles.navMobileLien} onClick={() => nav.setOuvert(false)}>
           {t("market_boutiques")}
         </Link>

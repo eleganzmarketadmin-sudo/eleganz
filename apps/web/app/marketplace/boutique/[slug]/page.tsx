@@ -5,7 +5,6 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api, ApiError } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth";
-import { RetourLien } from "../../../components/RetourLien";
 import { PrixPromo, RubanPromo, RubanNouveau, EtiquettePaiementEchelonne } from "../../../components/PrixPromo";
 import { useLocale } from "../../../lib/i18n/LocaleContext";
 import { nomPays } from "../../../lib/i18n/nomPays";
@@ -152,7 +151,14 @@ export default function BoutiquePage() {
   return (
     <div className={styles.cadre}>
       <div className={styles.entete}>
-        <RetourLien href="/marketplace" label={t("produit_retourMarketplace")} />
+        {/* "Retour au marketplace" retiré ici le 4 déc. 2026 (retour
+            propriétaire — page boutique partagée) : un acheteur qui atterrit
+            directement sur la boutique via un lien partagé doit rester dans
+            cette boutique plutôt que se voir proposer tout de suite la
+            sortie vers le marketplace général. Il garde d'autres portes de
+            sortie explicites (logo ELEGANZ, "Boutiques", "Trouver un
+            expert" dans l'en-tête) s'il veut vraiment visiter la plateforme
+            — voir MarketplaceHeader.tsx. */}
         <h1 className={styles.titre}>
           ELEGANZ {t("nom_market")} — {boutique.name}
         </h1>
@@ -227,7 +233,7 @@ export default function BoutiquePage() {
         )}
       </div>
 
-      <div className={styles.section}>
+      <div className={styles.section} id="produits">
         <h2 className={styles.titreSection}>{t("boutique_produits")}</h2>
         {chargementProduits ? (
           <p className={styles.vide}>{t("commun_chargement")}</p>
