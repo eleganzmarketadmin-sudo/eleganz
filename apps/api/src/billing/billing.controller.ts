@@ -37,6 +37,18 @@ export class BillingController {
     return this.billingService.listInvoices(shopId);
   }
 
+  // Détail d'une facture de commission (4 déc. 2026) — la boutique peut
+  // vérifier précisément quelles commandes composent le montant facturé.
+  // `shopId` transmis au service pour vérifier que la facture appartient
+  // bien à CETTE boutique, pas seulement que l'appelant est membre d'une
+  // boutique quelconque (ShopMembershipGuard ne vérifie que ça).
+  @Get("shops/:shopId/invoices/:invoiceId/commission-orders")
+  @UseGuards(JwtAuthGuard, ShopMembershipGuard)
+  @ShopRoles(StaffRole.OWNER, StaffRole.MANAGER, StaffRole.ACCOUNTANT)
+  listCommissionOrders(@Param("shopId") shopId: string, @Param("invoiceId") invoiceId: string) {
+    return this.billingService.listCommissionOrders(invoiceId, shopId);
+  }
+
   // Vue transversale pour l'admin : toutes les factures, toutes boutiques
   // confondues — nécessaire pour le suivi financier depuis le centre de
   // pilotage sans ouvrir chaque boutique une par une.
@@ -128,6 +140,15 @@ export class BillingController {
   listProofs(@CurrentUser() user: AuthenticatedUser, @Param("invoiceId") invoiceId: string) {
     requireAdmin(user, MenuAdmin.FACTURES);
     return this.billingService.listPaymentProofs(invoiceId);
+  }
+
+  // Même détail que la route boutique ci-dessus, vue admin (4 déc. 2026) —
+  // pas de `shopId` à vérifier : l'admin voit déjà toutes les boutiques.
+  @Get("admin/billing/invoices/:invoiceId/commission-orders")
+  @UseGuards(JwtAuthGuard)
+  listCommissionOrdersAdmin(@CurrentUser() user: AuthenticatedUser, @Param("invoiceId") invoiceId: string) {
+    requireAdmin(user, MenuAdmin.FACTURES);
+    return this.billingService.listCommissionOrders(invoiceId);
   }
 
   @Get("admin/billing/reactivation-requests")

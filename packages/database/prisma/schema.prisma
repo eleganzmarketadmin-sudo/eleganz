@@ -1623,6 +1623,14 @@ model ShopOrder {
   // (BillingService.runCommissionBilling) — évite de la facturer deux fois.
   commissionAmount Decimal @default(0) @db.Decimal(12, 2)
   commissionInvoicedAt DateTime?
+  // Facture de commission qui a effectivement regroupé cette sous-commande
+  // (4 déc. 2026, demande du propriétaire : "récap de commissions avec leurs
+  // détails à payer") — `commissionInvoicedAt` ci-dessus disait déjà QUAND,
+  // ce champ dit désormais DANS QUELLE facture, pour reconstituer le détail
+  // d'une facture de commission (BillingService.listCommissionOrders) au
+  // lieu de n'en montrer que le total agrégé.
+  invoiceId String?
+  invoice   Invoice? @relation(fields: [invoiceId], references: [id])
   // Réseau de livreurs plateforme (Driver) — fermé au grand public depuis le
   // 13 oct. 2026, conservé tel quel pour une réouverture future. Les
   // nouvelles affectations passent par shopDriverId ci-dessous.
@@ -2084,6 +2092,10 @@ model Invoice {
   aiCreditTopUp AiCreditTopUp?
   reminders     InvoiceReminder[]
   paymentProofs InvoicePaymentProof[]
+  // Sous-commandes regroupées dans cette facture quand kind = "commission"
+  // (4 déc. 2026) — voir ShopOrder.invoiceId. Vide pour toute autre nature
+  // de facture (abonnement, frais d'ouverture, boost...).
+  shopOrders    ShopOrder[]
 
   // Boost payant (26 nov. 2026) — présent seulement quand kind = "boost" ;
   // voir le commentaire détaillé sur le modèle Boost plus bas. Optionnelle :

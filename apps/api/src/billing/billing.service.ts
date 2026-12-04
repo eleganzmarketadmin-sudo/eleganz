@@ -315,23 +315,57 @@ export class BillingService {
 
     const results: { shopId: string; action: string }[] = [];
     for (const [shopId, { ids, total }] of parBoutique) {
-      await this.prisma.$transaction([
-        this.prisma.invoice.create({
+      // Transaction interactive (4 déc. 2026) — remplace le tableau de deux
+      // opérations indépendantes d'origine : il faut désormais l'id de la
+      // facture tout juste créée pour marquer CES sous-commandes comme lui
+      // appartenant (`invoiceId`), pas seulement `commissionInvoicedAt`, afin
+      // de pouvoir reconstituer le détail d'une facture de commission
+      // (voir listCommissionOrders ci-dessous).
+      await this.prisma.$transaction(async (tx) => {
+        const facture = await tx.invoice.create({
           data: {
             shopId,
             amount: Math.round(total * 100) / 100,
             dueAt: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000),
             kind: "commission",
           },
-        }),
-        this.prisma.shopOrder.updateMany({
+        });
+        await tx.shopOrder.updateMany({
           where: { id: { in: ids } },
-          data: { commissionInvoicedAt: now },
-        }),
-      ]);
+          data: { commissionInvoicedAt: now, invoiceId: facture.id },
+        });
+      });
       results.push({ shopId, action: "invoice_created" });
     }
     return results;
+  }
+
+  /**
+   * Détail d'une facture de commission (4 déc. 2026, demande du propriétaire
+   * — "récap de commissions avec leurs détails à payer") : la liste des
+   * sous-commandes effectivement regroupées dans cette facture par
+   * `runCommissionBilling`, avec de quoi afficher une ligne lisible pour
+   * chacune (date, acheteur, sous-total boutique, commission prélevée).
+   * `shopId` optionnel : passé depuis la route boutique pour vérifier que la
+   * facture lui appartient bien avant de renvoyer quoi que ce soit (jamais
+   * depuis la route admin, qui voit déjà toutes les boutiques).
+   */
+  async listCommissionOrders(invoiceId: string, shopId?: string) {
+    const facture = await this.prisma.invoice.findUnique({ where: { id: invoiceId }, select: { shopId: true, kind: true } });
+    if (!facture || facture.kind !== "commission" || (shopId && facture.shopId !== shopId)) {
+      return [];
+    }
+    return this.prisma.shopOrder.findMany({
+      where: { invoiceId },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        createdAt: true,
+        subtotal: true,
+        commissionAmount: true,
+        order: { select: { id: true, buyer: { select: { fullName: true } } } },
+      },
+    });
   }
 
   /**
