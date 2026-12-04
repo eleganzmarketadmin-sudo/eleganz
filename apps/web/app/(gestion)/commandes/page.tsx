@@ -6,7 +6,12 @@ import { StatusTag } from "../../components/StatusTag";
 import { useShop } from "../../lib/shop-context";
 import { api, ApiError } from "../../lib/api";
 import { formatMoney, formatDate } from "../../lib/money";
-import { ouvrirDocumentPdf, construireUrlPdfPublique } from "../../lib/pdf";
+import {
+  ouvrirDocumentPdf,
+  construireUrlPdfPublique,
+  construireLienWhatsapp,
+  ouvrirPartageWhatsapp,
+} from "../../lib/pdf";
 import { telechargerFichier } from "../../lib/telecharger-fichier";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import styles from "./page.module.css";
@@ -17,6 +22,9 @@ interface OrderLine {
   quantity: number;
   unitPrice: string;
   variant: { size: string | null; color: string | null; product: { name: string } };
+  // "Déchargement" d'un article (4 déc. 2026) — voir OrdersService.dechargerLigne.
+  dechargeAt: string | null;
+  dechargeMotif: string | null;
 }
 
 // Livreur propre à la boutique (13 oct. 2026, 1ʳᵉ demande du jour) — en
@@ -77,20 +85,18 @@ interface ShopOrder {
   };
 }
 
-/** Garde uniquement les chiffres (et le préfixe +) pour construire un lien wa.me. */
-function versLienWhatsapp(numero: string): string {
-  const chiffres = numero.replace(/[^\d]/g, "");
-  return `https://wa.me/${chiffres}`;
-}
-
-/**
- * Variante avec un message pré-rempli (paramètre `text` du lien wa.me) —
- * utilisée pour le partage de facture (12 nov. 2026).
- */
-function versLienWhatsappAvecMessage(numero: string, message: string): string {
-  const chiffres = numero.replace(/[^\d]/g, "");
-  return `https://wa.me/${chiffres}?text=${encodeURIComponent(message)}`;
-}
+// Statuts où la commande n'est pas encore partie en livraison (4 déc. 2026)
+// — reflet côté écran de OrdersService.STATUTS_DECHARGE_AUTORISEE, seule
+// fenêtre où "décharger" un article a du sens (voir dechargerArticle plus
+// bas) : au-delà, l'article est déjà physiquement avec le livreur.
+const STATUTS_DECHARGE_AUTORISEE = new Set([
+  "CREATED",
+  "PAYMENT_PENDING",
+  "PAYMENT_CONFIRMED",
+  "ACCEPTED",
+  "PREPARING",
+  "READY_FOR_PICKUP",
+]);
 
 // Reflet côté écran de ALLOWED_TRANSITIONS (orders.service.ts) — seulement
 // les transitions qu'un membre de l'équipe déclenche lui-même ; la
@@ -195,6 +201,11 @@ function CommandesContent() {
   const [enCours, setEnCours] = useState<string | null>(null);
   const [litigeOuvertPour, setLitigeOuvertPour] = useState<string | null>(null);
   const [motifLitige, setMotifLitige] = useState("");
+  // "Décharger" un article (4 déc. 2026) — clé composite shopOrderId:lineId
+  // (une seule ligne déchargeable à la fois, même limite qu'un seul litige
+  // ouvert à la fois ci-dessus).
+  const [dechargeOuvertPour, setDechargeOuvertPour] = useState<string | null>(null);
+  const [motifDecharge, setMotifDecharge] = useState("");
   const [exportEnCours, setExportEnCours] = useState(false);
   const [selectionLivreur, setSelectionLivreur] = useState<Record<string, string>>({});
 
@@ -353,6 +364,32 @@ function CommandesContent() {
     }
   }
 
+  /**
+   * "Décharger" un article d'une commande reçue (4 déc. 2026, demande : "on
+   * doit avoir la possibilité de décharger un article ou un produit avec une
+   * motivation ou motif explicatif retourné à l'acheteur") — voir
+   * OrdersService.dechargerLigne : restitue le stock, réduit le sous-total
+   * de la sous-commande, et notifie l'acheteur du motif. Le reste de la
+   * commande continue normalement.
+   */
+  async function dechargerArticle(shopOrderId: string, lineId: string) {
+    if (!motifDecharge.trim()) return;
+    setEnCours(shopOrderId);
+    setErreur(null);
+    try {
+      await api.post(`/shops/${currentShop!.id}/orders/${shopOrderId}/lines/${lineId}/decharger`, {
+        motif: motifDecharge.trim(),
+      });
+      setDechargeOuvertPour(null);
+      setMotifDecharge("");
+      recharger();
+    } catch (err) {
+      setErreur(err instanceof ApiError ? err.message : t("gcmd_dechargerImpossible"));
+    } finally {
+      setEnCours(null);
+    }
+  }
+
   async function imprimerBonLivraison(shopOrderId: string) {
     setErreur(null);
     try {
@@ -382,7 +419,14 @@ function CommandesContent() {
    * redirigée vers le lien wa.me une fois la facture générée.
    */
   async function partagerFactureWhatsapp(so: ShopOrder) {
-    if (!so.order.buyerWhatsapp) return;
+    // Repli sur buyerPhone (4 déc. 2026, retour client : le bouton n'était
+    // visible que si le champ WhatsApp dédié était rempli, ce qui le rendait
+    // quasiment toujours absent en pratique) — même repli déjà utilisé côté
+    // API pour construire `customerPhone` sur les documents (voir
+    // DocumentsService.renderPdfPublic/listForShop) : à défaut d'un numéro
+    // WhatsApp distinct, le téléphone renseigné sert de numéro de contact.
+    const numero = so.order.buyerWhatsapp || so.order.buyerPhone;
+    if (!numero) return;
     let fenetre: Window | null = null;
     try {
       fenetre = window.open("", "_blank");
@@ -402,12 +446,7 @@ function CommandesContent() {
         .replace("{{client}}", nomClient)
         .replace("{{boutique}}", currentShop!.name)
         .replace("{{lien}}", lienFacture);
-      const lienWhatsapp = versLienWhatsappAvecMessage(so.order.buyerWhatsapp, message);
-      if (fenetre && !fenetre.closed) {
-        fenetre.location.href = lienWhatsapp;
-      } else {
-        window.open(lienWhatsapp, "_blank", "noopener,noreferrer");
-      }
+      ouvrirPartageWhatsapp(fenetre, numero, message);
     } catch (err) {
       fenetre?.close();
       setErreur(err instanceof ApiError ? err.message : t("gcmd_generationDocumentImpossible"));
@@ -483,7 +522,7 @@ function CommandesContent() {
                   {so.order.buyerWhatsapp && (
                     <a
                       className={styles.lienWhatsapp}
-                      href={versLienWhatsapp(so.order.buyerWhatsapp)}
+                      href={construireLienWhatsapp(so.order.buyerWhatsapp)}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
@@ -561,15 +600,76 @@ function CommandesContent() {
               </div>
             )}
             <div className={styles.corps}>
-              {so.lines.map((l) => (
-                <div className={styles.ligne} key={l.id}>
-                  <span>
-                    {[l.variant.product.name, l.variant.size, l.variant.color].filter(Boolean).join(" — ")} ×{" "}
-                    {l.quantity}
-                  </span>
-                  <span className="chiffre">{formatMoney(l.quantity * Number(l.unitPrice))}</span>
-                </div>
-              ))}
+              {(() => {
+                // "Décharger" un article (4 déc. 2026) — voir
+                // OrdersService.dechargerLigne : n'a de sens qu'avant que la
+                // commande parte en livraison, et jamais pour le dernier
+                // article actif restant (annuler toute la commande à la
+                // place, voir le bouton plus bas).
+                const peutDecharger = STATUTS_DECHARGE_AUTORISEE.has(so.status);
+                const lignesActives = so.lines.filter((l) => !l.dechargeAt);
+                return so.lines.map((l) => (
+                  <div key={l.id}>
+                    <div className={`${styles.ligne} ${l.dechargeAt ? styles.ligneDechargee : ""}`}>
+                      <span>
+                        {[l.variant.product.name, l.variant.size, l.variant.color].filter(Boolean).join(" — ")} ×{" "}
+                        {l.quantity}
+                      </span>
+                      <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <span className="chiffre">{formatMoney(l.quantity * Number(l.unitPrice))}</span>
+                        {!l.dechargeAt && peutDecharger && lignesActives.length > 1 && (
+                          <button
+                            type="button"
+                            className={styles.boutonDecharger}
+                            title={t("gcmd_dechargerTitre")}
+                            disabled={enCours === so.id}
+                            onClick={() => {
+                              setDechargeOuvertPour(l.id);
+                              setMotifDecharge("");
+                            }}
+                          >
+                            {t("gcmd_decharger")}
+                          </button>
+                        )}
+                      </span>
+                    </div>
+                    {l.dechargeAt && (
+                      <div className={styles.motifDecharge}>
+                        ⚠ {t("gcmd_articleDecharge")} — {t("gcmd_motifPrefix")} {l.dechargeMotif}
+                      </div>
+                    )}
+                    {dechargeOuvertPour === l.id && (
+                      <div className={styles.corps} style={{ padding: "var(--espace-2) 0" }}>
+                        <textarea
+                          className={styles.motifLitige}
+                          placeholder={t("gcmd_placeholderMotifDecharge")}
+                          value={motifDecharge}
+                          onChange={(e) => setMotifDecharge(e.target.value)}
+                          rows={2}
+                        />
+                        <div className={styles.actions} style={{ padding: 0, border: "none" }}>
+                          <button
+                            className={styles.boutonAction}
+                            disabled={enCours === so.id || !motifDecharge.trim()}
+                            onClick={() => dechargerArticle(so.id, l.id)}
+                          >
+                            {t("gcmd_confirmerDecharge")}
+                          </button>
+                          <button
+                            className={styles.boutonAction}
+                            onClick={() => {
+                              setDechargeOuvertPour(null);
+                              setMotifDecharge("");
+                            }}
+                          >
+                            {t("action_annuler")}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ));
+              })()}
               <div className={styles.ligne} style={{ fontWeight: 600 }}>
                 <span>{t("gcmd_sousTotal")}</span>
                 <span className="chiffre">{formatMoney(Number(so.subtotal))}</span>
@@ -630,7 +730,7 @@ function CommandesContent() {
               <button className={styles.boutonAction} onClick={() => imprimerBonLivraison(so.id)}>
                 {t("gcmd_imprimerBonLivraison")}
               </button>
-              {HUMEUR_PAR_STATUT[so.status] === "paye" && so.order.buyerWhatsapp && (
+              {HUMEUR_PAR_STATUT[so.status] === "paye" && (so.order.buyerWhatsapp || so.order.buyerPhone) && (
                 <button
                   className={styles.boutonAction}
                   disabled={enCours === so.id}

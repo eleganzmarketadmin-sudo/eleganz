@@ -111,6 +111,36 @@
   color: #fff;
 }
 
+/* "Décharger" un article (4 déc. 2026) — bouton discret par ligne, repris
+   dans la même famille que .boutonAnnuler (rouge/alerte) puisqu'il retire un
+   article de la commande, sans pour autant être une annulation complète. */
+.boutonDecharger {
+  background: none;
+  border: 1px solid var(--color-flamme-texte);
+  color: var(--color-flamme-texte);
+  cursor: pointer;
+  font-size: 0.75rem;
+  padding: 2px 8px;
+  min-height: 28px;
+  white-space: nowrap;
+}
+
+.boutonDecharger:hover {
+  background: var(--color-flamme);
+  color: #fff;
+}
+
+.ligneDechargee {
+  opacity: 0.6;
+  text-decoration: line-through;
+}
+
+.motifDecharge {
+  font-size: 0.8125rem;
+  color: var(--color-flamme-texte);
+  padding-bottom: var(--espace-1);
+}
+
 .motifLitige {
   width: 100%;
   box-sizing: border-box;

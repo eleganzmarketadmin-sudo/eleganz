@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateOrderDto } from "./dto/create-order.dto";
 import { NotificationType, OrderStatus, PaymentMethod, Prisma, StockMovementType } from "@eleganz/database";
@@ -665,6 +665,145 @@ export class OrdersService {
     }
 
     return updated;
+  }
+
+  // Statuts où la commande n'est pas encore partie en livraison — seule
+  // fenêtre où "décharger" un article a du sens (voir dechargerLigne
+  // ci-dessous) : au-delà, l'article est déjà physiquement avec le livreur,
+  // ce cas relève du litige (signalerLitige), pas d'un simple retrait.
+  private readonly STATUTS_DECHARGE_AUTORISEE: OrderStatus[] = [
+    OrderStatus.CREATED,
+    OrderStatus.PAYMENT_PENDING,
+    OrderStatus.PAYMENT_CONFIRMED,
+    OrderStatus.ACCEPTED,
+    OrderStatus.PREPARING,
+    OrderStatus.READY_FOR_PICKUP,
+  ];
+
+  /**
+   * "Décharger" un article d'une commande reçue (4 déc. 2026, demande : "on
+   * doit avoir la possibilité de décharger un article ou un produit avec une
+   * motivation ou motif explicatif retourné à l'acheteur") — la boutique ne
+   * peut plus honorer CET article précis (rupture de stock découverte après
+   * la commande, erreur de référencement...) ; contrairement à
+   * `transitionStatus(..., CANCELLED)` qui annule toute la sous-commande, le
+   * reste des lignes suit son cours normalement.
+   *
+   * Restitue le stock de CET article (même geste que l'annulation complète
+   * ci-dessus) et réduit le sous-total / la commission de la sous-commande à
+   * due proportion — jamais recalculée avec un nouveau taux (voir le
+   * commentaire sur commissionAmount dans createOrder : le taux facturé
+   * reste celui en vigueur à l'achat, seule l'assiette change ici). Cette
+   * réduction du sous-total est ce qui compte réellement pour la
+   * comptabilisation (AccountingService.postShopOrderReceived lit
+   * `shopOrder.subtotal` au moment de la réception confirmée, bien après la
+   * fenêtre de déchargement) : sans elle, la boutique serait facturée une
+   * commission — et verrait un revenu comptabilisé — sur un article qu'elle
+   * n'a en réalité jamais vendu.
+   *
+   * `Order.totalAmount`/`OrderPayment.amount` ne sont volontairement PAS
+   * touchés ici, par cohérence avec CANCELLED/REFUNDED ci-dessus qui ne les
+   * ajustent pas non plus : ce sont des enregistrements historiques de
+   * l'engagement initial, jamais réécrits a posteriori. La différence entre
+   * acheteur et boutique pour un article retiré se règle à l'amiable au
+   * moment de la livraison (même réalité que l'absence de passerelle de
+   * paiement partout ailleurs dans ce module).
+   */
+  async dechargerLigne(shopId: string, shopOrderId: string, lineId: string, motif: string) {
+    const motifNettoye = motif?.trim();
+    if (!motifNettoye) {
+      throw new BadRequestException("Un motif est requis pour décharger un article.");
+    }
+
+    // Même précaution IDOR que transitionStatus (21 oct. 2026) :
+    // `findFirstOrThrow` avec `shopId` force l'appartenance réelle à la
+    // boutique de l'URL, pas seulement l'existence de la sous-commande.
+    const shopOrder = await this.prisma.shopOrder.findFirstOrThrow({
+      where: { id: shopOrderId, shopId },
+      include: {
+        lines: { include: { variant: { include: { product: { select: { name: true } } } } } },
+        order: { select: { buyerId: true } },
+        shop: { select: { name: true } },
+      },
+    });
+
+    if (!this.STATUTS_DECHARGE_AUTORISEE.includes(shopOrder.status)) {
+      throw new BadRequestException(
+        "Un article ne peut plus être déchargé une fois la commande partie en livraison — ouvrez un litige si besoin.",
+      );
+    }
+
+    const ligne = shopOrder.lines.find((l) => l.id === lineId);
+    if (!ligne) {
+      throw new NotFoundException("Article introuvable pour cette commande.");
+    }
+    if (ligne.dechargeAt) {
+      throw new BadRequestException("Cet article a déjà été déchargé.");
+    }
+    if (ligne.echelonnementId) {
+      throw new BadRequestException(
+        "Cet article fait partie d'un paiement échelonné : contactez l'administration ELEGANZ pour le retirer de la commande.",
+      );
+    }
+    const lignesRestantes = shopOrder.lines.filter((l) => l.id !== lineId && !l.dechargeAt);
+    if (lignesRestantes.length === 0) {
+      throw new BadRequestException(
+        "Impossible de décharger le dernier article restant de la commande — annulez plutôt la commande entière.",
+      );
+    }
+
+    const montantLigne = ligne.quantity * Number(ligne.unitPrice);
+    const ancienSousTotal = Number(shopOrder.subtotal);
+    const nouveauSousTotal = Math.max(0, Math.round((ancienSousTotal - montantLigne) * 100) / 100);
+    // Taux EFFECTIF d'origine (commission/sous-total avant retrait), jamais
+    // un nouveau taux — voir le commentaire ci-dessus. Il incorpore déjà
+    // implicitement un éventuel plancher (marketplaceCommissionMinAmount).
+    const ancienneCommission = Number(shopOrder.commissionAmount);
+    const nouvelleCommission =
+      ancienSousTotal > 0
+        ? Math.round(ancienneCommission * (nouveauSousTotal / ancienSousTotal) * 100) / 100
+        : 0;
+
+    await this.prisma.$transaction([
+      this.prisma.orderLine.update({
+        where: { id: lineId },
+        data: { dechargeAt: new Date(), dechargeMotif: motifNettoye },
+      }),
+      this.prisma.shopOrder.update({
+        where: { id: shopOrderId },
+        data: { subtotal: nouveauSousTotal, commissionAmount: nouvelleCommission },
+      }),
+      this.prisma.variant.update({
+        where: { id: ligne.variantId },
+        data: { stockQty: { increment: ligne.quantity } },
+      }),
+      this.prisma.stockMovement.create({
+        data: {
+          shopId,
+          variantId: ligne.variantId,
+          type: StockMovementType.RETURN_IN,
+          quantity: ligne.quantity,
+        },
+      }),
+    ]);
+
+    if (shopOrder.order?.buyerId) {
+      await this.notifications
+        .notifierUtilisateurs([shopOrder.order.buyerId], {
+          type: NotificationType.AUTRE,
+          title: `Commande ${shopOrder.shop.name}`,
+          body: `${shopOrder.shop.name} a retiré "${ligne.variant.product.name}" de votre commande. Motif : ${motifNettoye}`,
+          link: "/marketplace/commandes",
+        })
+        .catch((err) => {
+          this.logger.error(`Notification de déchargement d'article échouée pour ${shopOrderId}`, err);
+        });
+    }
+
+    return this.prisma.shopOrder.findUniqueOrThrow({
+      where: { id: shopOrderId },
+      include: { lines: true },
+    });
   }
 
   /**

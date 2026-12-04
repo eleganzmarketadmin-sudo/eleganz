@@ -15,6 +15,10 @@ interface OrderLine {
   quantity: number;
   unitPrice: string;
   variant?: { product: { id: string; name: string } };
+  // "Déchargement" d'un article par la boutique (4 déc. 2026) — voir
+  // OrdersService.dechargerLigne côté API.
+  dechargeAt: string | null;
+  dechargeMotif: string | null;
 }
 
 interface EchelonnementTranche {
@@ -293,6 +297,27 @@ export default function CommandesPage() {
                       {t("cmd_codeLivraison").replace("{{code}}", so.deliveryCode)}
                     </span>
                   )}
+                  {/* "Déchargement" d'un article par la boutique (4 déc.
+                      2026) — l'acheteur doit voir CE qui a été retiré et
+                      pourquoi, voir OrdersService.dechargerLigne. */}
+                  {so.lines
+                    .filter((l) => l.dechargeAt)
+                    .map((l) => (
+                      <span
+                        key={l.id}
+                        style={{
+                          display: "block",
+                          fontSize: "0.8125rem",
+                          fontWeight: 600,
+                          color: "var(--color-flamme)",
+                        }}
+                      >
+                        ⚠{" "}
+                        {t("cmd_articleRetire")
+                          .replace("{{article}}", l.variant?.product.name ?? "")
+                          .replace("{{motif}}", l.dechargeMotif ?? "")}
+                      </span>
+                    ))}
                 </span>
                 <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
                   <StatusTag

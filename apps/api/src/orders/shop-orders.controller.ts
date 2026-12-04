@@ -58,6 +58,21 @@ export class ShopOrdersController {
     return this.ordersService.transitionStatus(shopId, shopOrderId, status, deliveryCode);
   }
 
+  // "Décharger" un article (4 déc. 2026) — mêmes rôles que le changement de
+  // statut ci-dessus (updateStatus) : ce geste fait avancer/retirer un
+  // article de la commande, ce n'est pas une confirmation financière
+  // (réservée à ACCOUNTANT, voir marquerTranchePayee plus bas).
+  @Post(":shopOrderId/lines/:lineId/decharger")
+  @ShopRoles(StaffRole.OWNER, StaffRole.MANAGER, StaffRole.SALES_LEAD, StaffRole.STOCK_KEEPER)
+  dechargerLigne(
+    @Param("shopId") shopId: string,
+    @Param("shopOrderId") shopOrderId: string,
+    @Param("lineId") lineId: string,
+    @Body("motif") motif: string,
+  ) {
+    return this.ordersService.dechargerLigne(shopId, shopOrderId, lineId, motif);
+  }
+
   // Paiement échelonné (26 nov. 2026) — action financière (confirme qu'une
   // somme a été réellement perçue), même trio de rôles que le dépôt de
   // preuve de paiement des factures/Boost (pas STOCK_KEEPER/SALES_LEAD, qui

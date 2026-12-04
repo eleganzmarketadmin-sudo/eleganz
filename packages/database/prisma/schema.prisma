@@ -1703,6 +1703,18 @@ model OrderLine {
   // (cash/mobile money, comme avant ce chantier).
   echelonnementId String?
   echelonnement   EchelonnementAchat? @relation(fields: [echelonnementId], references: [id])
+
+  // "Déchargement" d'un article par la boutique (4 déc. 2026, demande : "on
+  // doit avoir la possibilité de décharger un article ou un produit avec une
+  // motivation ou motif explicatif retourné à l'acheteur") — la boutique ne
+  // peut plus honorer CET article précis (rupture de stock découverte après
+  // la commande, erreur de référencement...) sans annuler toute la
+  // commande ; le reste des lignes suit son cours normalement. `dechargeAt`
+  // distingue une ligne déchargée d'une ligne normale (`null`) ;
+  // `dechargeMotif` est montré à l'acheteur tel quel (voir
+  // OrdersService.dechargerLigne), jamais une valeur générée par le système.
+  dechargeAt    DateTime?
+  dechargeMotif String?
 }
 
 // Paiement échelonné — "achat par tranche" (26 nov. 2026, demande
