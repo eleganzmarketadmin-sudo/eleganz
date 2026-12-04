@@ -103,10 +103,18 @@ export function ModulesMenu() {
             </Link>
           </div>
 
-          {/* Carte "Trouver un expert" retirée de ce volet le 4 déc. 2026
-              (retour propriétaire) — reste accessible depuis les en-têtes
-              (SiteHeader, MarketplaceHeader) et le pied de page, seul ce
-              volet vertical gauche ne la propose plus. */}
+          <div className={`${styles.carteModule} ${styles.experts}`}>
+            <p className={styles.question}>{t("accueil_questionExperts")}</p>
+            <Link href="/marketplace/experts" className={styles.lienModule} onClick={fermer}>
+              {t("accueil_trouverUnExpert")}
+            </Link>
+            {/* Second CTA (retour client du 12 nov. 2026) — le volet doit
+                aussi parler à qui veut proposer son expertise, pas
+                seulement à qui en cherche une. */}
+            <Link href="/marketplace/experts/postuler" className={styles.lienModuleSecondaire} onClick={fermer}>
+              {t("experts_devenirExpert")}
+            </Link>
+          </div>
 
           {/* Portail institutions financières (14 nov. 2026, demande :
               "rajouter dans le volet vertical de navigation le lien... qui
