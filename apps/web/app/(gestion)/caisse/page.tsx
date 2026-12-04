@@ -7,7 +7,7 @@ import { ScannerCodeBarre } from "../../components/ScannerCodeBarre";
 import { useShop } from "../../lib/shop-context";
 import { api, ApiError } from "../../lib/api";
 import { formatMoney } from "../../lib/money";
-import { ouvrirDocumentPdf } from "../../lib/pdf";
+import { ouvrirDocumentPdf, construireUrlPdfPublique, ouvrirPartageWhatsapp } from "../../lib/pdf";
 import { ajouterOperation } from "../../lib/offline-queue";
 import { useOfflineSync } from "../../lib/offline-sync";
 import { useExchangeRate } from "../../lib/exchange-rate";
@@ -107,7 +107,17 @@ function CaisseContent() {
   const [dernierTicket, setDernierTicket] = useState<{ shopId: string; documentId: string } | null>(
     null,
   );
+  // Partage du ticket par WhatsApp (4 déc. 2026, demande : "l'option
+  // partager la facture par whatsapp n'est plus disponible ... dans le menu
+  // caisse") — ce champ libre client/téléphone est déjà, par commentaire
+  // d'origine, "son numéro phone whatsapp" (19 nov. 2026) ; capturés ici
+  // avant que encaisser() ne vide clientNom/clientTelephone, pour rester
+  // disponibles une fois la vente enregistrée.
+  const [dernierTicketContact, setDernierTicketContact] = useState<{ nom: string; telephone: string } | null>(
+    null,
+  );
   const [impressionEnCours, setImpressionEnCours] = useState(false);
+  const [partageEnCours, setPartageEnCours] = useState(false);
   // Résumé caisse accessible sans défiler, sur téléphone (21 nov. 2026,
   // retour client : "rendre la facture visible... sans défiler jusqu'au plus
   // bas de la page") — sur petit écran, la grille d'articles (souvent longue)
@@ -318,6 +328,11 @@ function CaisseContent() {
     setEnCours(true);
     setErreurVente(null);
     setDernierTicket(null);
+    setDernierTicketContact(null);
+    // Capturés AVANT la remise à zéro plus bas (clientNom/clientTelephone),
+    // pour rester disponibles le temps d'afficher le bouton de partage
+    // WhatsApp une fois la vente enregistrée.
+    const contactPourPartage = { nom: clientNom.trim(), telephone: clientTelephone.trim() };
 
     const payload = {
       lines: lignes.map((l) => ({
@@ -345,6 +360,9 @@ function CaisseContent() {
           { type: typeDocument },
         );
         setDernierTicket({ shopId: currentShop.id, documentId: document.id });
+        if (contactPourPartage.telephone) {
+          setDernierTicketContact(contactPourPartage);
+        }
       } catch {
         // La vente est enregistrée même si la génération du ticket échoue —
         // ne jamais bloquer l'encaissement pour un problème d'impression.
@@ -399,6 +417,41 @@ function CaisseContent() {
       setErreurVente(t("caisse_erreurOuvertureTicket"));
     } finally {
       setImpressionEnCours(false);
+    }
+  }
+
+  /**
+   * Partage le ticket par WhatsApp (4 déc. 2026, demande : "l'option
+   * partager la facture par whatsapp n'est plus disponible ... dans le menu
+   * caisse") — même geste et même lien public que celui déjà utilisé pour
+   * une commande Marketplace (voir Commandes → partagerFactureWhatsapp) :
+   * le document de la vente caisse est servi par la MÊME route publique
+   * `documents/public/:id/pdf` depuis le 19 nov. 2026 (voir le commentaire
+   * de DocumentsPublicController côté API), donc rien à ajouter côté
+   * serveur pour que ce lien fonctionne aussi pour un ticket de caisse.
+   */
+  async function partagerTicketWhatsapp() {
+    if (!dernierTicket || !dernierTicketContact?.telephone) return;
+    let fenetre: Window | null = null;
+    try {
+      fenetre = window.open("", "_blank");
+    } catch {
+      fenetre = null;
+    }
+    setPartageEnCours(true);
+    try {
+      const lienFacture = construireUrlPdfPublique(dernierTicket.documentId);
+      const nomClient = dernierTicketContact.nom || t("gcmd_acheteurFallback");
+      const message = t("gcmd_messageWhatsappFacture")
+        .replace("{{client}}", nomClient)
+        .replace("{{boutique}}", currentShop!.name)
+        .replace("{{lien}}", lienFacture);
+      ouvrirPartageWhatsapp(fenetre, dernierTicketContact.telephone, message);
+    } catch {
+      fenetre?.close();
+      setErreurVente(t("caisse_erreurOuvertureTicket"));
+    } finally {
+      setPartageEnCours(false);
     }
   }
 
@@ -701,6 +754,26 @@ function CaisseContent() {
                       >
                         {t("caisse_imprimerTicket")}
                       </button>
+                      {dernierTicketContact?.telephone && (
+                        <>
+                          {" — "}
+                          <button
+                            onClick={partagerTicketWhatsapp}
+                            disabled={partageEnCours}
+                            style={{
+                              background: "none",
+                              border: "none",
+                              color: "#fff",
+                              textDecoration: "underline",
+                              cursor: "pointer",
+                              padding: 0,
+                              font: "inherit",
+                            }}
+                          >
+                            {t("gcmd_partagerFactureWhatsapp")}
+                          </button>
+                        </>
+                      )}
                     </>
                   )}
                 </div>

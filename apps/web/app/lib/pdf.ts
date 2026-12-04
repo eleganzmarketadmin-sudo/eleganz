@@ -86,3 +86,39 @@ export async function ouvrirDocumentPdf(path: string): Promise<void> {
   lien.click();
   lien.remove();
 }
+
+/**
+ * Partage d'un document par WhatsApp (12 nov. 2026, extrait en fonctions
+ * partagées le 4 déc. 2026 pour être réutilisé par la caisse et "Mes
+ * factures" en plus des Commandes, qui l'avait jusqu'ici en copie locale) —
+ * garde uniquement les chiffres (et le préfixe +) pour construire un lien
+ * wa.me valide quel que soit le format saisi par l'utilisateur.
+ */
+export function construireLienWhatsapp(numero: string): string {
+  const chiffres = numero.replace(/[^\d]/g, "");
+  return `https://wa.me/${chiffres}`;
+}
+
+/** Variante avec un message pré-rempli (paramètre `text` du lien wa.me). */
+export function construireLienWhatsappAvecMessage(numero: string, message: string): string {
+  const chiffres = numero.replace(/[^\d]/g, "");
+  return `https://wa.me/${chiffres}?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Ouvre WhatsApp pré-adressé à `numero` avec `message` déjà rempli, dans la
+ * fenêtre que l'appelant a ouverte de façon SYNCHRONE au clic (même
+ * raisonnement que ouvrirDocumentPdf ci-dessus contre les bloqueurs de popup
+ * mobiles : la fenêtre doit être créée avant la première pause asynchrone,
+ * donc l'appelant l'ouvre lui-même avant tout `await` et nous la transmet
+ * une fois le lien prêt). Repli sur un nouvel onglet si cette fenêtre a été
+ * fermée ou bloquée entre-temps.
+ */
+export function ouvrirPartageWhatsapp(fenetre: Window | null, numero: string, message: string): void {
+  const lien = construireLienWhatsappAvecMessage(numero, message);
+  if (fenetre && !fenetre.closed) {
+    fenetre.location.href = lien;
+  } else {
+    window.open(lien, "_blank", "noopener,noreferrer");
+  }
+}

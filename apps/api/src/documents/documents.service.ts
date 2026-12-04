@@ -195,13 +195,24 @@ export class DocumentsService {
           select: {
             totalAmount: true,
             currency: true,
-            customer: { select: { fullName: true } },
+            // Téléphone client (4 déc. 2026, demande : partager la facture
+            // par WhatsApp aussi depuis "Mes factures", pas seulement depuis
+            // Commandes) — même champ que celui déjà saisi en caisse (voir
+            // le commentaire sur PosService.createSale/resoudreClientLibre).
+            customer: { select: { fullName: true, phone: true } },
           },
         },
         shopOrder: {
           select: {
             subtotal: true,
-            order: { select: { currency: true, buyer: { select: { fullName: true } } } },
+            order: {
+              select: {
+                currency: true,
+                buyer: { select: { fullName: true } },
+                buyerWhatsapp: true,
+                buyerPhone: true,
+              },
+            },
           },
         },
       },
@@ -218,6 +229,12 @@ export class DocumentsService {
       amount: d.posSale ? Number(d.posSale.totalAmount) : d.shopOrder ? Number(d.shopOrder.subtotal) : null,
       currency: d.posSale?.currency ?? d.shopOrder?.order.currency ?? null,
       client: d.posSale?.customer?.fullName ?? d.shopOrder?.order.buyer.fullName ?? "Client comptoir",
+      // Numéro à utiliser pour le partage WhatsApp (4 déc. 2026) — même
+      // repli que DocumentsService.renderPdfPublic pour une commande
+      // Marketplace (buyerWhatsapp, sinon buyerPhone) ; pour une vente
+      // caisse, le seul numéro jamais saisi est déjà celui-là (voir le
+      // commentaire sur CaisseContent.clientTelephone côté web).
+      whatsapp: d.posSale?.customer?.phone ?? d.shopOrder?.order.buyerWhatsapp ?? d.shopOrder?.order.buyerPhone ?? null,
     }));
   }
 

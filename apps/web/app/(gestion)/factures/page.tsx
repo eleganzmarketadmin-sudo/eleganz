@@ -5,7 +5,7 @@ import { ProtectedGestionPage } from "../../components/ProtectedGestionPage";
 import { useShop } from "../../lib/shop-context";
 import { api, ApiError } from "../../lib/api";
 import { formatMoney, formatDate } from "../../lib/money";
-import { ouvrirDocumentPdf } from "../../lib/pdf";
+import { ouvrirDocumentPdf, construireUrlPdfPublique, ouvrirPartageWhatsapp } from "../../lib/pdf";
 import { telechargerFichier } from "../../lib/telecharger-fichier";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import styles from "./page.module.css";
@@ -20,6 +20,9 @@ interface DocumentVente {
   amount: number | null;
   currency: string | null;
   client: string | null;
+  // Partage par WhatsApp (4 déc. 2026) — voir DocumentsService.listForShop :
+  // numéro client (caisse) ou buyerWhatsapp/buyerPhone (Marketplace).
+  whatsapp: string | null;
 }
 
 const CLES_TYPE: Record<string, string> = {
@@ -56,6 +59,7 @@ function FacturesContent() {
   const [recherche, setRecherche] = useState("");
   const [filtreSource, setFiltreSource] = useState<"TOUS" | "CAISSE" | "MARKETPLACE">("TOUS");
   const [impressionEnCours, setImpressionEnCours] = useState<string | null>(null);
+  const [partageEnCours, setPartageEnCours] = useState<string | null>(null);
   const [exportEnCours, setExportEnCours] = useState(false);
 
   useEffect(() => {
@@ -96,6 +100,39 @@ function FacturesContent() {
       setErreur(err instanceof Error ? err.message : t("fact_erreurOuverture"));
     } finally {
       setImpressionEnCours(null);
+    }
+  }
+
+  /**
+   * Partage un document déjà émis par WhatsApp (4 déc. 2026, demande :
+   * "l'option partager la facture par whatsapp n'est plus disponible ...
+   * dans mes factures") — même lien public et même geste que Commandes/
+   * Caisse (voir le commentaire de DocumentsPublicController côté API : la
+   * route publique couvre déjà tout document, caisse comme Marketplace).
+   */
+  async function partagerWhatsapp(d: DocumentVente) {
+    if (!currentShop || !d.whatsapp) return;
+    let fenetre: Window | null = null;
+    try {
+      fenetre = window.open("", "_blank");
+    } catch {
+      fenetre = null;
+    }
+    setPartageEnCours(d.id);
+    setErreur(null);
+    try {
+      const lienFacture = construireUrlPdfPublique(d.id);
+      const nomClient = d.client ?? t("gcmd_acheteurFallback");
+      const message = t("gcmd_messageWhatsappFacture")
+        .replace("{{client}}", nomClient)
+        .replace("{{boutique}}", currentShop.name)
+        .replace("{{lien}}", lienFacture);
+      ouvrirPartageWhatsapp(fenetre, d.whatsapp, message);
+    } catch (err) {
+      fenetre?.close();
+      setErreur(err instanceof Error ? err.message : t("fact_erreurOuverture"));
+    } finally {
+      setPartageEnCours(null);
     }
   }
 
@@ -184,7 +221,7 @@ function FacturesContent() {
                   {d.amount != null && d.currency ? formatMoney(d.amount, d.currency) : "—"}
                 </td>
                 <td>{formatDate(d.createdAt)}</td>
-                <td>
+                <td style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                   <button
                     className={styles.boutonReimprimer}
                     onClick={() => reimprimer(d.id)}
@@ -192,6 +229,15 @@ function FacturesContent() {
                   >
                     {impressionEnCours === d.id ? "…" : t("fact_reimprimer")}
                   </button>
+                  {d.whatsapp && (
+                    <button
+                      className={styles.boutonReimprimer}
+                      onClick={() => partagerWhatsapp(d)}
+                      disabled={partageEnCours === d.id}
+                    >
+                      {partageEnCours === d.id ? "…" : t("gcmd_partagerFactureWhatsapp")}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
