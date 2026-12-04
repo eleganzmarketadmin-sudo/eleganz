@@ -112,6 +112,54 @@ function libelleKindFacture(kind: string, t: (cle: string) => string): string {
   }
 }
 
+// Détail d'une facture de commission (4 déc. 2026, demande du propriétaire —
+// "récap de commissions avec leurs détails à payer") : une sous-commande par
+// ligne, voir BillingService.listCommissionOrders / admin/factures/page.tsx
+// (même composant, dupliqué ici volontairement : écrans côté boutique et
+// côté admin déjà séparés dans ce projet, jamais de composant partagé entre
+// les deux arborescences).
+interface CommandeCommission {
+  id: string;
+  createdAt: string;
+  subtotal: string;
+  commissionAmount: string;
+  order: { id: string; buyer: { fullName: string } | null };
+}
+
+function PanneauDetailCommission({ shopId, invoiceId }: { shopId: string; invoiceId: string }) {
+  const { t } = useLocale();
+  const [commandes, setCommandes] = useState<CommandeCommission[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .get<CommandeCommission[]>(`/shops/${shopId}/invoices/${invoiceId}/commission-orders`)
+      .then(setCommandes)
+      .catch((err) => setErreur(err instanceof ApiError ? err.message : t("abonnement_erreurChargement")));
+  }, [shopId, invoiceId]);
+
+  if (erreur) return <p className={styles.erreur}>{erreur}</p>;
+  if (commandes === null) return <p className={styles.note}>{t("admfact_chargementFactures")}</p>;
+  if (commandes.length === 0) return <p className={styles.note}>{t("admfact_detailVide")}</p>;
+
+  return (
+    <div style={{ marginTop: "var(--espace-2)", display: "flex", flexDirection: "column", gap: "var(--espace-1)" }}>
+      {commandes.map((c) => (
+        <div key={c.id} style={{ display: "flex", flexWrap: "wrap", gap: "var(--espace-3)", fontSize: "0.875rem" }}>
+          <span>{formatDate(c.createdAt)}</span>
+          <span>{c.order.buyer?.fullName ?? t("gcmd_acheteurFallback")}</span>
+          <span className="chiffre">
+            {t("gcmd_sousTotal")} : {formatMoney(Number(c.subtotal))}
+          </span>
+          <span className="chiffre">
+            {t("admfact_kindCommission")} : {formatMoney(Number(c.commissionAmount))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const CLES_PALIER_FACTURATION: Record<number, string> = {
   1: "admfact_palier1",
   2: "admfact_palier2",
@@ -136,6 +184,7 @@ function FacturationElegansSection({ shopId, shopStatus }: { shopId: string; sho
   const [factures, setFactures] = useState<FactureEleganz[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [preuveOuverte, setPreuveOuverte] = useState<string | null>(null);
+  const [detailOuvert, setDetailOuvert] = useState<string | null>(null);
   const [noteParFacture, setNoteParFacture] = useState<Record<string, string>>({});
   const [enCours, setEnCours] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState<string | null>(null);
@@ -198,6 +247,15 @@ function FacturationElegansSection({ shopId, shopStatus }: { shopId: string; sho
                   <> · {t(CLES_PALIER_FACTURATION[f.reminderStage])}</>
                 )}
               </span>
+              {f.kind === "commission" && (
+                <button
+                  className={styles.bouton}
+                  type="button"
+                  onClick={() => setDetailOuvert(detailOuvert === f.id ? null : f.id)}
+                >
+                  🧾 {t("admfact_voirDetail")}
+                </button>
+              )}
               <button
                 className={styles.bouton}
                 type="button"
@@ -206,6 +264,7 @@ function FacturationElegansSection({ shopId, shopStatus }: { shopId: string; sho
                 📎 {t("factElg_deposerPreuve")}
               </button>
             </div>
+            {detailOuvert === f.id && <PanneauDetailCommission shopId={shopId} invoiceId={f.id} />}
             {preuveOuverte === f.id && (
               <div style={{ marginTop: "var(--espace-3)", display: "flex", flexDirection: "column", gap: "var(--espace-2)" }}>
                 <input
@@ -236,14 +295,28 @@ function FacturationElegansSection({ shopId, shopStatus }: { shopId: string; sho
         <p className={styles.note}>{t("factElg_aucunHistorique")}</p>
       ) : (
         historique.slice(0, 10).map((f) => (
-          <div key={f.id} className={styles.champ} style={{ display: "flex", justifyContent: "space-between" }}>
-            <span>
-              {libelleKindFacture(f.kind, t)} — {formatMoney(Number(f.amount))}
-              {f.penaltyAmount && Number(f.penaltyAmount) > 0 && (
-                <> · {t("admfact_penalite")} : {formatMoney(Number(f.penaltyAmount))}</>
-              )}
-            </span>
-            <span className={styles.note}>{f.status === "PAID" ? t("admfact_statutPayee") : f.status}</span>
+          <div key={f.id} className={styles.champ}>
+            <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--espace-2)" }}>
+              <span>
+                {libelleKindFacture(f.kind, t)} — {formatMoney(Number(f.amount))}
+                {f.penaltyAmount && Number(f.penaltyAmount) > 0 && (
+                  <> · {t("admfact_penalite")} : {formatMoney(Number(f.penaltyAmount))}</>
+                )}
+              </span>
+              <span style={{ display: "flex", alignItems: "center", gap: "var(--espace-2)" }}>
+                {f.kind === "commission" && (
+                  <button
+                    className={styles.bouton}
+                    type="button"
+                    onClick={() => setDetailOuvert(detailOuvert === f.id ? null : f.id)}
+                  >
+                    🧾 {t("admfact_voirDetail")}
+                  </button>
+                )}
+                <span className={styles.note}>{f.status === "PAID" ? t("admfact_statutPayee") : f.status}</span>
+              </span>
+            </div>
+            {detailOuvert === f.id && <PanneauDetailCommission shopId={shopId} invoiceId={f.id} />}
           </div>
         ))
       )}

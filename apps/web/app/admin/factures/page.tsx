@@ -62,6 +62,17 @@ interface PaymentProof {
   submittedAt: string;
 }
 
+// Détail d'une facture de commission (4 déc. 2026, demande du propriétaire —
+// "récap de commissions avec leurs détails à payer") : une sous-commande
+// par ligne, voir BillingService.listCommissionOrders.
+interface CommandeCommission {
+  id: string;
+  createdAt: string;
+  subtotal: string;
+  commissionAmount: string;
+  order: { id: string; buyer: { fullName: string } | null };
+}
+
 interface DemandeReactivation {
   id: string;
   requestedAt: string;
@@ -134,6 +145,46 @@ function PanneauPreuves({ basePath, invoiceId }: { basePath: string; invoiceId: 
 }
 
 /**
+ * Panneau déroulant "détail de la commission" (4 déc. 2026) — même pattern
+ * que PanneauPreuves ci-dessus (chargé à la demande), mais pour répondre à
+ * "pourquoi ce montant ?" plutôt que "a-t-elle payé ?" : liste les
+ * sous-commandes réellement agrégées dans cette facture de commission.
+ */
+function PanneauDetailCommission({ basePath, invoiceId }: { basePath: string; invoiceId: string }) {
+  const { t } = useLocale();
+  const [commandes, setCommandes] = useState<CommandeCommission[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  useEffect(() => {
+    api
+      .get<CommandeCommission[]>(`${basePath}/invoices/${invoiceId}/commission-orders`)
+      .then(setCommandes)
+      .catch((err) => setErreur(err instanceof ApiError ? err.message : t("cpt_erreur")));
+  }, [basePath, invoiceId]);
+
+  if (erreur) return <p className={styles.erreur}>{erreur}</p>;
+  if (commandes === null) return <p className={styles.messageVide}>{t("admfact_chargementFactures")}</p>;
+  if (commandes.length === 0) return <p className={styles.messageVide}>{t("admfact_detailVide")}</p>;
+
+  return (
+    <div className={styles.proofPanel}>
+      {commandes.map((c) => (
+        <div key={c.id} className={styles.proofLigne}>
+          <span>{formatDate(c.createdAt)}</span>
+          <span>{c.order.buyer?.fullName ?? t("gcmd_acheteurFallback")}</span>
+          <span className="chiffre">
+            {t("gcmd_sousTotal")} : {formatMoney(Number(c.subtotal))}
+          </span>
+          <span className="chiffre">
+            {t("admfact_kindCommission")} : {formatMoney(Number(c.commissionAmount))}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Liste de factures d'un domaine (boutiques/livreurs/comptable) — même
  * composant générique pour les trois, paramétré par `basePath` et les
  * accesseurs propres à chaque modèle (16 nov. 2026, chantier relances/
@@ -150,6 +201,7 @@ function ListeFactures<F extends FactureBase>({
   labelVideEnAttente,
   labelVideHistorique,
   onChange,
+  estCommission,
 }: {
   basePath: string;
   enAttente: F[];
@@ -159,10 +211,15 @@ function ListeFactures<F extends FactureBase>({
   labelVideEnAttente: string;
   labelVideHistorique: string;
   onChange: () => void;
+  // Détail de commission (4 déc. 2026) — optionnel : seule la liste
+  // "boutiques" (la seule à connaître kind="commission") le passe ; absent,
+  // aucun bouton "Détail" ne s'affiche (livreurs/comptable, inchangés).
+  estCommission?: (f: F) => boolean;
 }) {
   const { t } = useLocale();
   const [selection, setSelection] = useState<Set<string>>(new Set());
   const [preuveOuverte, setPreuveOuverte] = useState<string | null>(null);
+  const [detailOuvert, setDetailOuvert] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -274,12 +331,21 @@ function ListeFactures<F extends FactureBase>({
                 >
                   📎 {t("admfact_preuves")}
                 </button>
+                {estCommission?.(f) && (
+                  <button
+                    className={styles.boutonProof}
+                    onClick={() => setDetailOuvert(detailOuvert === f.id ? null : f.id)}
+                  >
+                    🧾 {t("admfact_voirDetail")}
+                  </button>
+                )}
               </div>
               <button className={styles.boutonPayer} disabled={enCours === f.id} onClick={() => marquerPayee(f.id)}>
                 {t("admfact_marquerPayee")}
               </button>
             </div>
             {preuveOuverte === f.id && <PanneauPreuves basePath={basePath} invoiceId={f.id} />}
+            {detailOuvert === f.id && <PanneauDetailCommission basePath={basePath} invoiceId={f.id} />}
           </div>
         ))
       )}
@@ -289,18 +355,29 @@ function ListeFactures<F extends FactureBase>({
         <p className={styles.messageVide}>{labelVideHistorique}</p>
       ) : (
         historique.map((f) => (
-          <div className={styles.facture} key={f.id}>
-            <div className={styles.factureInfo}>
-              <span className={styles.boutiqueNom}>{nomGetter(f)}</span>
-              <span>{kindLabelGetter(f)}</span>
-              <span>{formatMoney(Number(f.amount))}</span>
-              {f.penaltyAmount && Number(f.penaltyAmount) > 0 && (
-                <span className={styles.penaliteTag}>
-                  {t("admfact_penalite")} : {formatMoney(Number(f.penaltyAmount))} ({f.penaltyDays} j)
-                </span>
-              )}
-              <span className={styles.statutHistorique}>{CLES_STATUT[f.status] ? t(CLES_STATUT[f.status]) : f.status}</span>
+          <div className={styles.factureBloc} key={f.id}>
+            <div className={styles.facture}>
+              <div className={styles.factureInfo}>
+                <span className={styles.boutiqueNom}>{nomGetter(f)}</span>
+                <span>{kindLabelGetter(f)}</span>
+                <span>{formatMoney(Number(f.amount))}</span>
+                {f.penaltyAmount && Number(f.penaltyAmount) > 0 && (
+                  <span className={styles.penaliteTag}>
+                    {t("admfact_penalite")} : {formatMoney(Number(f.penaltyAmount))} ({f.penaltyDays} j)
+                  </span>
+                )}
+                <span className={styles.statutHistorique}>{CLES_STATUT[f.status] ? t(CLES_STATUT[f.status]) : f.status}</span>
+                {estCommission?.(f) && (
+                  <button
+                    className={styles.boutonProof}
+                    onClick={() => setDetailOuvert(detailOuvert === f.id ? null : f.id)}
+                  >
+                    🧾 {t("admfact_voirDetail")}
+                  </button>
+                )}
+              </div>
             </div>
+            {detailOuvert === f.id && <PanneauDetailCommission basePath={basePath} invoiceId={f.id} />}
           </div>
         ))
       )}
@@ -665,6 +742,7 @@ function FacturesContent() {
         labelVideEnAttente={t("admfact_aucuneFactureEnAttente")}
         labelVideHistorique={t("admfact_aucuneAutreFacture")}
         onChange={toutRecharger}
+        estCommission={(f) => f.kind === "commission"}
       />
 
       <h2 id="section-livreurs" className={styles.sectionTitre}>
