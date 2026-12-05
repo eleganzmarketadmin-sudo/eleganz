@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ELEGANZ Gestion</string>
+    <string name="title_activity_main">ELEGANZ Gestion</string>
+    <string name="package_name">cd.eleganz.gestion</string>
+    <string name="custom_url_scheme">cd.eleganz.gestion</string>
+</resources>

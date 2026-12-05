@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ELEGANZ Market</string>
+    <string name="title_activity_main">ELEGANZ Market</string>
+    <string name="package_name">cd.eleganz.market</string>
+    <string name="custom_url_scheme">cd.eleganz.market</string>
+</resources>

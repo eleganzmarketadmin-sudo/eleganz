@@ -1,0 +1,26 @@
+{
+  "name": "@eleganz/mobile-gestion",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Enveloppe Capacitor (Android + iOS) d'ELEGANZ Gestion — caisse/stock/comptes pour les boutiques. Charge le site déployé (server.url ci-dessous) plutôt qu'une copie statique : le code reste unique dans apps/web, cette enveloppe n'ajoute que l'intégration native (icône, splash, barre d'état, bouton retour Android, ouverture des liens externes dans le navigateur système).",
+  "scripts": {
+    "sync": "cap sync",
+    "assets": "capacitor-assets generate",
+    "open:android": "cap open android",
+    "open:ios": "cap open ios",
+    "build:android:debug": "cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.3"
+  }
+}
