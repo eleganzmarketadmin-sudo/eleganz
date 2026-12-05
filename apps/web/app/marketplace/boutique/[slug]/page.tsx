@@ -103,6 +103,11 @@ export default function BoutiquePage() {
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [envoye, setEnvoye] = useState(false);
   const [erreurEnvoi, setErreurEnvoi] = useState<string | null>(null);
+  // 5 déc. 2026 (retour propriétaire) : "Contacter la boutique" n'est plus un
+  // titre de section suivi d'un lien séparé — c'est le lien/bouton lui-même,
+  // qui révèle le formulaire au clic (même esprit que SupprimerCompte.tsx :
+  // un seul contrôle discret avant révélation).
+  const [formulaireOuvert, setFormulaireOuvert] = useState(false);
 
   useEffect(() => {
     api
@@ -202,13 +207,19 @@ export default function BoutiquePage() {
       </div>
 
       <div className={styles.section}>
-        <h2 className={styles.titreSection}>{t("boutique_contacter")}</h2>
+        {/* 5 déc. 2026 (retour propriétaire) : "Contacter la boutique"
+            n'est plus un titre de section suivi d'un lien séparé en
+            dessous — le titre EST le lien (ou le bouton qui révèle le
+            formulaire), comme .lienBoutique sur la fiche produit et le
+            même esprit "un seul contrôle avant révélation" que
+            SupprimerCompte.tsx. */}
         {!user ? (
-          <p className={styles.vide}>
-            <Link href={`/marketplace/compte?retour=/marketplace/boutique/${boutique.slug}`} className={styles.lien}>
-              {t("boutique_seConnecterPourContacter")}
-            </Link>
-          </p>
+          <Link
+            href={`/marketplace/compte?retour=/marketplace/boutique/${boutique.slug}`}
+            className={styles.lienContacterTitre}
+          >
+            {t("boutique_contacter")}
+          </Link>
         ) : envoye ? (
           <div className={styles.confirmation}>
             {t("boutique_messageEnvoye")}{" "}
@@ -216,6 +227,14 @@ export default function BoutiquePage() {
               {t("boutique_voirMessagerie")}
             </Link>
           </div>
+        ) : !formulaireOuvert ? (
+          <button
+            type="button"
+            className={styles.lienContacterTitre}
+            onClick={() => setFormulaireOuvert(true)}
+          >
+            {t("boutique_contacter")}
+          </button>
         ) : (
           <div className={styles.formulaire}>
             <textarea
@@ -225,13 +244,26 @@ export default function BoutiquePage() {
               rows={3}
             />
             {erreurEnvoi && <div className={styles.erreur}>{erreurEnvoi}</div>}
-            <button
-              className={styles.boutonEnvoyer}
-              onClick={envoyerMessage}
-              disabled={envoiEnCours || !message.trim()}
-            >
-              {envoiEnCours ? t("avis_envoiEnCours") : t("boutique_envoyer")}
-            </button>
+            <div className={styles.actionsFormulaire}>
+              <button
+                className={styles.boutonEnvoyer}
+                onClick={envoyerMessage}
+                disabled={envoiEnCours || !message.trim()}
+              >
+                {envoiEnCours ? t("avis_envoiEnCours") : t("boutique_envoyer")}
+              </button>
+              <button
+                type="button"
+                className={styles.boutonAnnuler}
+                onClick={() => {
+                  setFormulaireOuvert(false);
+                  setErreurEnvoi(null);
+                }}
+                disabled={envoiEnCours}
+              >
+                {t("action_annuler")}
+              </button>
+            </div>
           </div>
         )}
       </div>

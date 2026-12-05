@@ -79,11 +79,53 @@
   text-decoration: underline;
 }
 
+/* 5 déc. 2026 (retour propriétaire) : "Contacter la boutique" passe d'un
+   titre de section + un lien séparé en dessous à un seul lien — même taille
+   que .titreSection pour garder le même repère visuel de section, mais
+   cliquable directement, sans ligne de texte en plus en dessous. */
+.lienContacterTitre {
+  display: inline-block;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--color-magenta-texte);
+  text-decoration: underline;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  margin-bottom: var(--espace-4);
+}
+
 .formulaire {
   display: flex;
   flex-direction: column;
   gap: var(--espace-3);
   max-width: 480px;
+}
+
+.actionsFormulaire {
+  display: flex;
+  gap: var(--espace-3);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Bouton "Annuler" du formulaire de contact (5 déc. 2026) — même convention
+   que .boutonSecondaire dans SupprimerCompte.module.css : bouton bordé
+   discret, jamais un lien texte nu sur un <button>. */
+.boutonAnnuler {
+  padding: var(--espace-2) var(--espace-3);
+  border: 2px solid var(--color-border-forte);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  font-weight: 500;
+  min-height: var(--touche-min);
+}
+
+.boutonAnnuler:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .formulaire textarea {
