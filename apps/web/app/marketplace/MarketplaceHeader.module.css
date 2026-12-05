@@ -109,13 +109,15 @@
    en permanence au niveau desktop (aucune boîte ajoutée, les enfants
    deviennent des éléments flex directs de `.liens`), et c'est la propriété
    `order` ci-dessous — pas l'ordre DOM — qui fixe la position visuelle de
-   chacun sur desktop : Accueil/Boutiques/Experts (1), Langue/Devise/Thème
-   (2), Panier (3), Notifications/Mon compte ou Connexion (4) — exactement
-   l'ordre d'origine. En-dessous de 560px, le groupe nav disparaît
-   entièrement (doublé, liens simples sans état, dans la barre de nav mobile
-   séparée ci-dessous) et le groupe options devient le popover "⋮" ; le
-   panier reste toujours un élément flex normal et visible, jamais cette
-   logique de regroupement. */
+   chacun sur desktop : Accueil (1), Langue/Devise/Thème (2), Panier (3),
+   Notifications/Mon compte ou Connexion (4) — exactement l'ordre d'origine.
+   ("Boutiques" et "Trouver un expert" retirés d'ici le 5 déc. 2026, retour
+   propriétaire — gain de place, déjà accessibles ailleurs : bouton
+   "Découvrir les boutiques" de l'accueil Marketplace, menu ☰ ModulesMenu.)
+   En-dessous de 560px, le groupe nav disparaît entièrement (doublé, lien
+   simple sans état, dans la barre de nav mobile séparée ci-dessous) et le
+   groupe options devient le popover "⋮" ; le panier reste toujours un
+   élément flex normal et visible, jamais cette logique de regroupement. */
 .grpNavPrincipal {
   display: contents;
 }

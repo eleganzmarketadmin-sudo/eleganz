@@ -162,9 +162,12 @@ export function MarketplaceHeader() {
               simples, sans état) dans la barre de nav mobile séparée
               ci-dessous, avec son propre bouton de repli. */}
           <div className={styles.grpNavPrincipal}>
+            {/* "Boutiques" et "Trouver un expert" retirés ici le 5 déc.
+                2026 (retour propriétaire — gain de place dans l'en-tête) :
+                les deux restent accessibles ailleurs — "Boutiques" via le
+                bouton "Découvrir les boutiques" de l'accueil Marketplace,
+                "Trouver un expert" via le menu ☰ (ModulesMenu). */}
             <AccueilLien {...surchargeAccueil} />
-            <Link href="/marketplace/boutiques">{t("market_boutiques")}</Link>
-            <Link href="/marketplace/experts">{t("accueil_trouverUnExpert")}</Link>
           </div>
 
           {/* Volet "options" (préférences + compte) — rangée inchangée sur
@@ -269,12 +272,6 @@ export function MarketplaceHeader() {
         className={`${styles.navMobile} ${nav.ouvert ? styles.navMobileOuvert : ""}`}
       >
         <AccueilLien etiquette {...surchargeAccueil} />
-        <Link href="/marketplace/boutiques" className={styles.navMobileLien} onClick={() => nav.setOuvert(false)}>
-          {t("market_boutiques")}
-        </Link>
-        <Link href="/marketplace/experts" className={styles.navMobileLien} onClick={() => nav.setOuvert(false)}>
-          {t("accueil_trouverUnExpert")}
-        </Link>
       </nav>
     </div>
   );
