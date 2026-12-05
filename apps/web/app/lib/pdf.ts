@@ -1,6 +1,7 @@
 "use client";
 
 import { getToken } from "./api";
+import { estApplicationNative, ouvrirDansNavigateurSysteme } from "./capacitor";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
@@ -103,30 +104,6 @@ export function construireLienWhatsapp(numero: string): string {
 export function construireLienWhatsappAvecMessage(numero: string, message: string): string {
   const chiffres = numero.replace(/[^\d]/g, "");
   return `https://wa.me/${chiffres}?text=${encodeURIComponent(message)}`;
-}
-
-/**
- * Détecte l'enveloppe native Capacitor (apps Market/Gestion empaquetées pour
- * les stores, 5 déc. 2026). Capacitor expose cette globale sans qu'il soit
- * besoin d'importer son SDK dans le site web ordinaire — reste `false` sur
- * le site web classique, qui ne charge jamais le pont natif.
- */
-function estApplicationNative(): boolean {
-  return typeof window !== "undefined" && !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
-}
-
-/**
- * À l'intérieur de l'enveloppe Capacitor, `window.open`/`location.href` sur
- * un domaine externe reste piégé dans la web-view de l'app : pas de
- * navigateur système, donc pas de détection par l'OS des liens `wa.me` pour
- * proposer d'ouvrir l'app WhatsApp installée. On route donc explicitement
- * vers le navigateur système via `@capacitor/browser`, chargé dynamiquement
- * pour ne jamais alourdir le site web ordinaire (qui ne passe jamais par
- * cette branche — voir estApplicationNative ci-dessus).
- */
-async function ouvrirDansNavigateurSysteme(url: string): Promise<void> {
-  const { Browser } = await import("@capacitor/browser");
-  await Browser.open({ url });
 }
 
 /**

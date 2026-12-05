@@ -12,6 +12,7 @@ import { useLocale } from "../../lib/i18n/LocaleContext";
 import { formatMoney, formatDate } from "../../lib/money";
 import { SelecteurAccent } from "../../components/ThemeAccent";
 import { SupprimerCompte } from "../../components/SupprimerCompte";
+import { estPlateformeIOSNative, ouvrirDansNavigateurSysteme } from "../../lib/capacitor";
 import styles from "./page.module.css";
 
 interface ShopDetails {
@@ -226,6 +227,28 @@ function FacturationElegansSection({ shopId, shopStatus }: { shopId: string; sho
   }
 
   if (factures === null) return <p className={styles.note}>{t("abonnement_chargement")}</p>;
+
+  // 5 déc. 2026 (préparation lancement stores) : voir le commentaire détaillé
+  // sur estPlateformeIOSNative (app/lib/capacitor.ts) — déposer une preuve de
+  // paiement débloque une facturation réglée hors-app, donc sur iOS on
+  // remplace tout ce panneau par un renvoi vers le site plutôt que de
+  // proposer l'action depuis l'app. Android n'est pas concerné (voir le même
+  // commentaire pour pourquoi).
+  if (estPlateformeIOSNative()) {
+    return (
+      <div style={{ marginTop: "var(--espace-5)" }}>
+        <h3 className={styles.sousTitre}>{t("factElg_titre")}</h3>
+        <p className={styles.note}>{t("factElg_giererDepuisSiteWeb")}</p>
+        <button
+          className={styles.bouton}
+          type="button"
+          onClick={() => void ouvrirDansNavigateurSysteme(`${window.location.origin}/parametres`)}
+        >
+          {t("factElg_ouvrirSurLeSite")}
+        </button>
+      </div>
+    );
+  }
 
   const enAttente = factures.filter((f) => f.status === "PENDING");
   const historique = factures.filter((f) => f.status !== "PENDING");
@@ -1221,6 +1244,15 @@ function ParametresContent() {
                       </span>
                       {estActuel ? (
                         <span className={styles.note}>{t("abonnement_bouquetActuelBadge")}</span>
+                      ) : estPlateformeIOSNative() ? (
+                        // 5 déc. 2026 (préparation lancement stores) : changer de bouquet
+                        // crée aujourd'hui une Invoice PENDING réglée hors-app (virement/
+                        // mobile money) + preuve de paiement — pas un achat In-App Purchase.
+                        // Un bouton qui déclenche ça depuis l'app iOS est exactement ce que
+                        // vise l'Apple App Store Guideline 3.1.1 : on masque donc l'action
+                        // sur iOS (uniquement) et on renvoie vers le site. Voir
+                        // app/lib/capacitor.ts pour le détail du raisonnement.
+                        <span className={styles.note}>{t("abonnement_changerDepuisSiteWeb")}</span>
                       ) : (
                         <button
                           className={styles.bouton}

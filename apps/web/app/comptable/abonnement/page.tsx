@@ -5,6 +5,7 @@ import { ComptableShell } from "../ComptableShell";
 import { api, ApiError } from "../../lib/api";
 import { formatDate } from "../../lib/money";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { estPlateformeIOSNative, ouvrirDansNavigateurSysteme } from "../../lib/capacitor";
 import styles from "./page.module.css";
 
 interface Bouquet {
@@ -123,6 +124,29 @@ function FacturationElegansSection({ billingStatus }: { billingStatus: string })
   }
 
   if (factures === null && !erreur) return <p>{t("abonnement_chargement")}</p>;
+
+  // 5 déc. 2026 (préparation lancement stores) : voir le commentaire détaillé
+  // sur estPlateformeIOSNative (app/lib/capacitor.ts) — déposer une preuve de
+  // paiement débloque une facturation réglée hors-app, donc sur iOS on
+  // remplace tout ce panneau par un renvoi vers le site. Reachable depuis
+  // l'app iOS Gestion via le sélecteur de module, d'où le même traitement
+  // ici qu'en Gestion/parametres.
+  if (estPlateformeIOSNative()) {
+    return (
+      <div style={{ marginTop: "var(--espace-5)" }}>
+        <h2 style={{ marginBottom: "16px" }}>{t("factElg_titre")}</h2>
+        <p className={styles.note}>{t("factElg_giererDepuisSiteWeb")}</p>
+        <button
+          className={styles.bouton}
+          style={{ width: "auto" }}
+          type="button"
+          onClick={() => void ouvrirDansNavigateurSysteme(`${window.location.origin}/comptable/abonnement`)}
+        >
+          {t("factElg_ouvrirSurLeSite")}
+        </button>
+      </div>
+    );
+  }
 
   const enAttente = (factures ?? []).filter((f) => f.status === "PENDING");
   const historique = (factures ?? []).filter((f) => f.status !== "PENDING").slice(0, 10);
@@ -278,64 +302,86 @@ function AbonnementContenu() {
         </div>
       </div>
 
-      <h2 style={{ marginBottom: "16px" }}>{t("abo_choisirBouquet")}</h2>
-      <div className={styles.bouquets}>
-        {bouquets.map((b) => {
-          const actif = b.id === subscription.bouquetId;
-          const fonctionnalites = CLES_FONCTIONNALITES_COMPTABLE.filter(({ cle }) => b.featuresJson[cle] === true);
-          return (
-            <button
-              key={b.id}
-              type="button"
-              className={`${styles.carteBouquet} ${actif ? styles.carteBouquetActive : ""}`}
-              disabled={bouquetEnCours !== null}
-              onClick={() => !actif && choisirBouquet(b.id)}
-            >
-              <strong>{b.name}</strong>
-              <p className={styles.prixBouquet}>
-                {b.monthlyPrice} $ {t("abonnement_parMois")}
-              </p>
-              {b.maxActivities != null && (
-                <p className={styles.note}>
-                  {t("abo_activitesMax")} : {b.maxActivities}
-                </p>
-              )}
-              {fonctionnalites.length > 0 && (
-                <ul className={styles.listeFonctionnalites}>
-                  {fonctionnalites.map(({ cleTrad }) => (
-                    <li key={cleTrad}>{t(cleTrad)}</li>
-                  ))}
-                </ul>
-              )}
-              {actif && <span className={styles.badgeChoisi}>{t("abonnement_bouquetActuelBadge")}</span>}
-            </button>
-          );
-        })}
-      </div>
-
-      <h2 style={{ marginBottom: "16px" }}>{t("abo_choisirFormule")}</h2>
-      <div className={styles.plans}>
-        <div className={`${styles.plan} ${subscription.plan === "MONTHLY" ? styles.planChoisi : ""}`}>
-          <div>{t("abo_mensuelle")}</div>
-          <div className={styles.planPrix}>{tarification.comptableMonthlyFee} $ / {t("abo_mois")}</div>
-          <button className={styles.bouton} disabled={enCours} onClick={() => choisir("MONTHLY")}>
-            {subscription.plan === "MONTHLY" ? t("abo_formuleActuelle") : t("abo_choisir")}
+      {estPlateformeIOSNative() ? (
+        // 5 déc. 2026 (préparation lancement stores) : choisir un bouquet/une
+        // formule ici crée une Invoice PENDING réglée hors-app (virement/
+        // mobile money), pas un achat In-App Purchase — on masque donc ces
+        // deux actions sur iOS (voir estPlateformeIOSNative,
+        // app/lib/capacitor.ts) et on renvoie vers le site. Android n'est pas
+        // concerné (même raisonnement que dans Gestion/parametres).
+        <div style={{ marginTop: "var(--espace-5)" }}>
+          <p className={styles.note}>{t("factElg_giererDepuisSiteWeb")}</p>
+          <button
+            className={styles.bouton}
+            style={{ width: "auto" }}
+            type="button"
+            onClick={() => void ouvrirDansNavigateurSysteme(`${window.location.origin}/comptable/abonnement`)}
+          >
+            {t("factElg_ouvrirSurLeSite")}
           </button>
         </div>
-        <div className={`${styles.plan} ${subscription.plan === "YEARLY" ? styles.planChoisi : ""}`}>
-          <div>{t("abo_annuelle")}</div>
-          <div className={styles.planPrix}>{tarification.comptableYearlyFee} $ / {t("abo_an")}</div>
-          <button className={styles.bouton} disabled={enCours} onClick={() => choisir("YEARLY")}>
-            {subscription.plan === "YEARLY" ? t("abo_formuleActuelle") : t("abo_choisir")}
-          </button>
-        </div>
-      </div>
+      ) : (
+        <>
+          <h2 style={{ marginBottom: "16px" }}>{t("abo_choisirBouquet")}</h2>
+          <div className={styles.bouquets}>
+            {bouquets.map((b) => {
+              const actif = b.id === subscription.bouquetId;
+              const fonctionnalites = CLES_FONCTIONNALITES_COMPTABLE.filter(({ cle }) => b.featuresJson[cle] === true);
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  className={`${styles.carteBouquet} ${actif ? styles.carteBouquetActive : ""}`}
+                  disabled={bouquetEnCours !== null}
+                  onClick={() => !actif && choisirBouquet(b.id)}
+                >
+                  <strong>{b.name}</strong>
+                  <p className={styles.prixBouquet}>
+                    {b.monthlyPrice} $ {t("abonnement_parMois")}
+                  </p>
+                  {b.maxActivities != null && (
+                    <p className={styles.note}>
+                      {t("abo_activitesMax")} : {b.maxActivities}
+                    </p>
+                  )}
+                  {fonctionnalites.length > 0 && (
+                    <ul className={styles.listeFonctionnalites}>
+                      {fonctionnalites.map(({ cleTrad }) => (
+                        <li key={cleTrad}>{t(cleTrad)}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {actif && <span className={styles.badgeChoisi}>{t("abonnement_bouquetActuelBadge")}</span>}
+                </button>
+              );
+            })}
+          </div>
 
-      <p style={{ marginTop: "24px", color: "var(--color-texte-muted)", fontSize: "0.875rem" }}>
-        {t("abo_noteDonneesConsultables")}
-      </p>
+          <h2 style={{ marginBottom: "16px" }}>{t("abo_choisirFormule")}</h2>
+          <div className={styles.plans}>
+            <div className={`${styles.plan} ${subscription.plan === "MONTHLY" ? styles.planChoisi : ""}`}>
+              <div>{t("abo_mensuelle")}</div>
+              <div className={styles.planPrix}>{tarification.comptableMonthlyFee} $ / {t("abo_mois")}</div>
+              <button className={styles.bouton} disabled={enCours} onClick={() => choisir("MONTHLY")}>
+                {subscription.plan === "MONTHLY" ? t("abo_formuleActuelle") : t("abo_choisir")}
+              </button>
+            </div>
+            <div className={`${styles.plan} ${subscription.plan === "YEARLY" ? styles.planChoisi : ""}`}>
+              <div>{t("abo_annuelle")}</div>
+              <div className={styles.planPrix}>{tarification.comptableYearlyFee} $ / {t("abo_an")}</div>
+              <button className={styles.bouton} disabled={enCours} onClick={() => choisir("YEARLY")}>
+                {subscription.plan === "YEARLY" ? t("abo_formuleActuelle") : t("abo_choisir")}
+              </button>
+            </div>
+          </div>
 
-      <FacturationElegansSection billingStatus={subscription.billingStatus} />
+          <p style={{ marginTop: "24px", color: "var(--color-texte-muted)", fontSize: "0.875rem" }}>
+            {t("abo_noteDonneesConsultables")}
+          </p>
+
+          <FacturationElegansSection billingStatus={subscription.billingStatus} />
+        </>
+      )}
     </div>
   );
 }

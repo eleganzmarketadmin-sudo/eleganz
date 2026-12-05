@@ -5,6 +5,7 @@ import { LivreurShell } from "../LivreurShell";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { SelecteurAccent } from "../../components/ThemeAccent";
+import { estPlateformeIOSNative, ouvrirDansNavigateurSysteme } from "../../lib/capacitor";
 import styles from "./page.module.css";
 
 interface DriverProfile {
@@ -100,6 +101,28 @@ function FacturationElegansSection({ billingStatus }: { billingStatus: string })
   }
 
   if (factures === null && !erreur) return <p>{t("abonnement_chargement")}</p>;
+
+  // 5 déc. 2026 (préparation lancement stores) : voir le commentaire détaillé
+  // sur estPlateformeIOSNative (app/lib/capacitor.ts) — déposer une preuve de
+  // paiement débloque une facturation réglée hors-app, donc sur iOS on
+  // remplace tout ce panneau par un renvoi vers le site. Reachable depuis
+  // l'app iOS Gestion via le sélecteur de module, d'où le même traitement
+  // ici qu'en Gestion/parametres.
+  if (estPlateformeIOSNative()) {
+    return (
+      <div style={{ marginTop: "var(--espace-5)" }}>
+        <h2 style={{ marginBottom: "16px" }}>{t("factElg_titre")}</h2>
+        <p style={{ color: "var(--color-texte-muted)", fontSize: "0.875rem" }}>{t("factElg_giererDepuisSiteWeb")}</p>
+        <button
+          className={styles.bouton}
+          type="button"
+          onClick={() => void ouvrirDansNavigateurSysteme(`${window.location.origin}/livreur/profil`)}
+        >
+          {t("factElg_ouvrirSurLeSite")}
+        </button>
+      </div>
+    );
+  }
 
   const enAttente = (factures ?? []).filter((f) => f.status === "PENDING");
   const historique = (factures ?? []).filter((f) => f.status !== "PENDING").slice(0, 10);
