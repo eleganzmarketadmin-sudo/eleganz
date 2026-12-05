@@ -106,6 +106,30 @@ export function construireLienWhatsappAvecMessage(numero: string, message: strin
 }
 
 /**
+ * Détecte l'enveloppe native Capacitor (apps Market/Gestion empaquetées pour
+ * les stores, 5 déc. 2026). Capacitor expose cette globale sans qu'il soit
+ * besoin d'importer son SDK dans le site web ordinaire — reste `false` sur
+ * le site web classique, qui ne charge jamais le pont natif.
+ */
+function estApplicationNative(): boolean {
+  return typeof window !== "undefined" && !!(window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.();
+}
+
+/**
+ * À l'intérieur de l'enveloppe Capacitor, `window.open`/`location.href` sur
+ * un domaine externe reste piégé dans la web-view de l'app : pas de
+ * navigateur système, donc pas de détection par l'OS des liens `wa.me` pour
+ * proposer d'ouvrir l'app WhatsApp installée. On route donc explicitement
+ * vers le navigateur système via `@capacitor/browser`, chargé dynamiquement
+ * pour ne jamais alourdir le site web ordinaire (qui ne passe jamais par
+ * cette branche — voir estApplicationNative ci-dessus).
+ */
+async function ouvrirDansNavigateurSysteme(url: string): Promise<void> {
+  const { Browser } = await import("@capacitor/browser");
+  await Browser.open({ url });
+}
+
+/**
  * Ouvre WhatsApp pré-adressé à `numero` avec `message` déjà rempli, dans la
  * fenêtre que l'appelant a ouverte de façon SYNCHRONE au clic (même
  * raisonnement que ouvrirDocumentPdf ci-dessus contre les bloqueurs de popup
@@ -116,6 +140,14 @@ export function construireLienWhatsappAvecMessage(numero: string, message: strin
  */
 export function ouvrirPartageWhatsapp(fenetre: Window | null, numero: string, message: string): void {
   const lien = construireLienWhatsappAvecMessage(numero, message);
+  if (estApplicationNative()) {
+    // La fenêtre vide ouverte par l'appelant ne sert à rien ici (pas de
+    // popup system dans une web-view native) — on la referme et on passe
+    // directement par le navigateur système.
+    fenetre?.close();
+    void ouvrirDansNavigateurSysteme(lien);
+    return;
+  }
   if (fenetre && !fenetre.closed) {
     fenetre.location.href = lien;
   } else {
