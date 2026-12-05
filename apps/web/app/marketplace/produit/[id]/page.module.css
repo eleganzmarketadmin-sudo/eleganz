@@ -34,6 +34,15 @@
   margin-bottom: var(--espace-4);
 }
 
+/* 5 déc. 2026 (retour propriétaire) : le nom de la boutique, sur la fiche
+   produit, devient un lien vers sa page — même convention que
+   marketplace/boutique/[slug]/page.module.css (.lien). */
+.lienBoutique {
+  color: var(--color-magenta-texte);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
 .prix {
   font-family: var(--font-mono), monospace;
   font-variant-numeric: tabular-nums;

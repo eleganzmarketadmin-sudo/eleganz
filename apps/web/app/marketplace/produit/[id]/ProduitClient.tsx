@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { api } from "../../../lib/api";
 import { useCart } from "../../../lib/cart-context";
 import { AvisProduit } from "./AvisProduit";
@@ -160,7 +161,12 @@ export default function ProduitClient({ id }: { id: string }) {
       </div>
       <div>
         <h1 className={styles.titre}>{produit.name}</h1>
-        <p className={styles.boutique}>{t("produit_venduPar")} {produit.shop.name}</p>
+        <p className={styles.boutique}>
+          {t("produit_venduPar")}{" "}
+          <Link href={`/marketplace/boutique/${produit.shop.slug}`} className={styles.lienBoutique}>
+            {produit.shop.name}
+          </Link>
+        </p>
         {produit.shop.deliveryZones && produit.shop.deliveryZones.length > 0 && (
           <p className={styles.boutique} style={{ marginBottom: "16px" }}>
             {t("zonesLivraison_titre")} : {" "}

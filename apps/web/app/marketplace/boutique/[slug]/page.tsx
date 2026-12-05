@@ -159,9 +159,12 @@ export default function BoutiquePage() {
             sortie explicites (logo ELEGANZ, "Boutiques", "Trouver un
             expert" dans l'en-tête) s'il veut vraiment visiter la plateforme
             — voir MarketplaceHeader.tsx. */}
-        <h1 className={styles.titre}>
-          ELEGANZ {t("nom_market")} — {boutique.name}
-        </h1>
+        {/* Préfixe "ELEGANZ Market —" retiré ici le 5 déc. 2026 (retour
+            propriétaire) : sur la page boutique elle-même, le nom de la
+            plateforme n'apporte rien à la personne déjà arrivée ici et ne
+            fait que prendre de la place — l'en-tête (MarketplaceHeader)
+            porte déjà l'identité ELEGANZ Market sur toute la page. */}
+        <h1 className={styles.titre}>{boutique.name}</h1>
 
         <div className={styles.fiche}>
           {boutique.logoUrl ? (
