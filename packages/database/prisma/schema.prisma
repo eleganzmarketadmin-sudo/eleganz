@@ -492,6 +492,18 @@ model User {
   // des comptes utilisateurs) : un admin peut bloquer la connexion d'un
   // compte posant problème, sans jamais supprimer ses données.
   isSuspended   Boolean     @default(false)
+
+  // Suppression de compte en libre-service (5 déc. 2026, préparation
+  // lancement stores — exigée par Apple 5.1.1(v) et la politique Google Play
+  // dès qu'un compte peut être créé depuis l'app). Même principe que
+  // `isSuspended` ci-dessus : jamais une suppression physique, qui casserait
+  // les clés étrangères de commandes/factures/écritures comptables déjà
+  // émises (voir AuthService.supprimerMonCompte) — un simple marqueur, les
+  // champs d'identité (email/téléphone/mot de passe/nom) étant eux
+  // anonymisés au moment de la suppression. `email`/`phone` repassent à
+  // `null` (PostgreSQL autorise plusieurs NULL sur une colonne @unique), ce
+  // qui libère l'identifiant pour une réinscription par quelqu'un d'autre.
+  deletedAt     DateTime?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 

@@ -1,0 +1,85 @@
+/* Suppression de compte (5 déc. 2026) — famille visuelle "danger" déjà en
+   place ailleurs sur la plateforme (ex. .boutonAnnuler dans
+   commandes/page.module.css) : bordure/texte Flamme, jamais de rouge plein
+   avant confirmation explicite. */
+
+.bloc {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin-top: var(--espace-5);
+  padding-top: var(--espace-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.lienDanger {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--color-flamme-texte);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 0;
+}
+
+.avertissement {
+  font-size: 0.875rem;
+  color: var(--color-texte-muted);
+  max-width: 48ch;
+}
+
+.champ {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  font-size: 0.9375rem;
+  max-width: 320px;
+}
+
+.champ input {
+  padding: var(--espace-2);
+  border: 2px solid var(--color-border);
+  font: inherit;
+}
+
+.erreur {
+  font-size: 0.8125rem;
+  color: var(--color-flamme-texte);
+}
+
+.actions {
+  display: flex;
+  gap: var(--espace-2);
+  flex-wrap: wrap;
+}
+
+.boutonDanger {
+  padding: var(--espace-2) var(--espace-3);
+  border: 2px solid var(--color-flamme-texte);
+  background: var(--color-surface);
+  color: var(--color-flamme-texte);
+  cursor: pointer;
+  font-weight: 500;
+  min-height: 40px;
+}
+
+.boutonDanger:hover:not(:disabled) {
+  background: var(--color-flamme);
+  color: #fff;
+}
+
+.boutonDanger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.boutonSecondaire {
+  padding: var(--espace-2) var(--espace-3);
+  border: 2px solid var(--color-border-forte);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  font-weight: 500;
+  min-height: 40px;
+}

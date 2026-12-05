@@ -1,11 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcryptjs";
+import { ShopStatus } from "@eleganz/database";
 import { PrismaService } from "../prisma/prisma.service";
 import { RegisterDto } from "./dto/register.dto";
 import { LoginDto } from "./dto/login.dto";
 import { UpdateMeDto } from "./dto/update-me.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
+import { DeleteAccountDto } from "./dto/delete-account.dto";
 import { ecransAdminEffectifs } from "../admin-team/menu-admin.util";
 
 @Injectable()
@@ -184,6 +186,72 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 10);
     await this.prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+    return { ok: true };
+  }
+
+  // Suppression de compte en libre-service (5 déc. 2026, préparation
+  // lancement stores — exigée par Apple 5.1.1(v)/Google Play dès qu'un
+  // compte peut être créé dans l'app). Même vérification que
+  // changePassword ci-dessus (mot de passe actuel revérifié) avant un geste
+  // irréversible.
+  //
+  // Jamais une suppression physique de la ligne User : elle casserait les
+  // clés étrangères de tout ce qui doit rester consultable après coup
+  // (commandes, factures déjà émises, écritures comptables, journal
+  // d'audit...) — même principe que `OrdersService.dechargerLigne` ou
+  // `ShopsService.fermerBoutique` plus haut dans le code : on anonymise les
+  // champs d'identité et on marque `deletedAt`, jamais on ne réécrit
+  // l'historique financier.
+  //
+  // Garde-fou : une boutique encore ouverte (status != CLOSED) a besoin
+  // d'un propriétaire identifié tant qu'elle reste active (facturation,
+  // responsabilité contractuelle Vendeur — voir le contrat-type
+  // docs/contrats-politiques/build-contrat-vendeur.js, art. "suspension et
+  // suppression de la boutique"). Plutôt que de laisser une boutique
+  // orpheline, on redirige vers le circuit déjà existant
+  // (ShopsService.fermerBoutique) : fermer d'abord la ou les boutiques,
+  // supprimer le compte ensuite.
+  //
+  // Portée volontairement limitée pour cette première version : les autres
+  // rôles (acheteur, staff boutique, livreur, expert, comptable,
+  // institution) ne sont pas bloqués — seule la propriété d'une boutique
+  // encore active l'est, le cas le plus manifestement risqué. Une livraison
+  // en cours assignée à un livreur qui se supprime n'est, par exemple, pas
+  // couverte ici et resterait à traiter séparément si le besoin se présente.
+  async supprimerMonCompte(userId: string, dto: DeleteAccountDto) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        passwordHash: true,
+        ownedShops: { where: { status: { not: ShopStatus.CLOSED } }, select: { name: true } },
+      },
+    });
+    if (!user?.passwordHash || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+      throw new UnauthorizedException("Le mot de passe actuel est incorrect.");
+    }
+    if (user.ownedShops.length > 0) {
+      const noms = user.ownedShops.map((s) => s.name).join(", ");
+      throw new BadRequestException(
+        `Fermez d'abord votre/vos boutique(s) (${noms}) depuis Paramètres avant de supprimer votre compte.`,
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.user.update({
+        where: { id: userId },
+        data: {
+          fullName: "Utilisateur supprimé",
+          email: null,
+          phone: null,
+          passwordHash: null,
+          deletedAt: new Date(),
+        },
+      }),
+      // Jetons d'abonnement push : de simples identifiants d'appareil, sans
+      // valeur d'historique à conserver — purgés immédiatement pour ne plus
+      // jamais tenter de notifier un compte supprimé.
+      this.prisma.pushSubscription.deleteMany({ where: { userId } }),
+    ]);
     return { ok: true };
   }
 }

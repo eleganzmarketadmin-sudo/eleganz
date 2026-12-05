@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Patch, Post, UseGuards } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import { AuthService } from "./auth.service";
 import { RegisterDto } from "./dto/register.dto";
 import { LoginDto } from "./dto/login.dto";
 import { UpdateMeDto } from "./dto/update-me.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
+import { DeleteAccountDto } from "./dto/delete-account.dto";
 import { JwtAuthGuard } from "./jwt-auth.guard";
 import { CurrentUser } from "./current-user.decorator";
 import type { AuthenticatedUser } from "./jwt-auth.guard";
@@ -49,5 +50,14 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   changePassword(@CurrentUser() user: AuthenticatedUser, @Body() dto: ChangePasswordDto) {
     return this.authService.changePassword(user.id, dto);
+  }
+
+  // Même limite que login/changePassword (10/min) — revérifie aussi un mot
+  // de passe (voir DeleteAccountDto).
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Delete("me")
+  @UseGuards(JwtAuthGuard)
+  supprimerMonCompte(@CurrentUser() user: AuthenticatedUser, @Body() dto: DeleteAccountDto) {
+    return this.authService.supprimerMonCompte(user.id, dto);
   }
 }

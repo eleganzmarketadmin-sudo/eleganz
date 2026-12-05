@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ProtectedGestionPage } from "../../components/ProtectedGestionPage";
 import { useShop } from "../../lib/shop-context";
+import { useAuth } from "../../lib/auth";
 import { api, ApiError } from "../../lib/api";
 import { ZonesLivraison } from "../../components/ZonesLivraison";
 import { SECTEURS_ACTIVITE } from "../../lib/secteurs-activite";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { formatMoney, formatDate } from "../../lib/money";
 import { SelecteurAccent } from "../../components/ThemeAccent";
+import { SupprimerCompte } from "../../components/SupprimerCompte";
 import styles from "./page.module.css";
 
 interface ShopDetails {
@@ -443,6 +445,7 @@ function DocumentsIdentiteSection({ shopId }: { shopId: string }) {
 function ParametresContent() {
   const { currentShop, reload } = useShop();
   const { t } = useLocale();
+  const { logout } = useAuth();
   const router = useRouter();
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -893,6 +896,12 @@ function ParametresContent() {
           </>
         )}
         <SelecteurAccent valeurActuelle={compte?.themeAccent} />
+        <SupprimerCompte
+          apresSuppression={() => {
+            logout();
+            router.replace("/connexion");
+          }}
+        />
       </section>
 
       <section className={styles.section}>

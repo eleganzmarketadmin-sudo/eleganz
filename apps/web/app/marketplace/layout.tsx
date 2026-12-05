@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { CartProvider } from "../lib/cart-context";
 import { Footer } from "../components/Footer";
 import { ChatWidget } from "../components/ChatWidget";
@@ -16,6 +16,21 @@ import { MarqueurVisiteMarketplace } from "./MarqueurVisiteMarketplace";
 // qui exige en plus une connexion Gestion qu'un acheteur n'a jamais.
 export const metadata: Metadata = {
   manifest: "/manifest-marketplace.json",
+};
+
+// 5 déc. 2026 (préparation lancement stores) : sans ce `viewport` dédié, la
+// couleur de barre d'état/adresse restait celle du layout racine (Cobalt,
+// identité Gestion) même en parcourant la Marketplace — alors que
+// `manifest-marketplace.json` et l'en-tête (`MarketplaceHeader.module.css`,
+// `--color-magenta-*`) utilisent déjà Magenta Sape. Même règle que le
+// layout racine (`app/layout.tsx`) : il faut redéclarer `width`/
+// `initialScale` ici, sinon Next.js n'ajoute plus automatiquement
+// `width=device-width, initial-scale=1` dès qu'un `viewport` personnalisé
+// est exporté.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#a62368",
 };
 
 export default function MarketplaceLayout({ children }: { children: React.ReactNode }) {

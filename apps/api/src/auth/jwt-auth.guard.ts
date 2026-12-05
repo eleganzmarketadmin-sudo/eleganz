@@ -56,13 +56,21 @@ export class JwtAuthGuard implements CanActivate {
 
     const utilisateur = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, role: true, isSuspended: true, adminMenuItemsOverride: true },
+      select: { id: true, role: true, isSuspended: true, deletedAt: true, adminMenuItemsOverride: true },
     });
     if (!utilisateur) {
       throw new UnauthorizedException("Compte introuvable.");
     }
     if (utilisateur.isSuspended) {
       throw new UnauthorizedException("Ce compte a été suspendu.");
+    }
+    // 5 déc. 2026 (suppression de compte en libre-service) : un jeton émis
+    // avant la suppression reste signé/valide jusqu'à son expiration (7
+    // jours) — sans cette vérification, relue à chaque requête comme pour
+    // isSuspended ci-dessus, un compte supprimé resterait pleinement
+    // utilisable jusqu'à l'expiration naturelle du jeton.
+    if (utilisateur.deletedAt) {
+      throw new UnauthorizedException("Ce compte a été supprimé.");
     }
 
     request.user = {

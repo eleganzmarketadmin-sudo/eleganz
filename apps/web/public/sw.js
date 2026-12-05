@@ -36,7 +36,24 @@ const OFFLINE_URL = "/hors-ligne.html";
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_ASSETS).then((cache) =>
-      cache.addAll([OFFLINE_URL, "/manifest.json", "/icons/icon-192.png", "/icons/icon-512.png"]),
+      cache.addAll([
+        OFFLINE_URL,
+        "/manifest.json",
+        "/icons/icon-192.png",
+        "/icons/icon-512.png",
+        "/icons/icon-maskable-192.png",
+        "/icons/icon-maskable-512.png",
+        // 5 déc. 2026 (préparation lancement stores) : le manifest Market
+        // et ses icônes n'étaient jamais précachés — un visiteur Marketplace
+        // hors-ligne qui réinstallait l'app pouvait se retrouver sans
+        // manifeste ni icône tant que la page n'avait pas été revisitée en
+        // ligne au moins une fois.
+        "/manifest-marketplace.json",
+        "/icons/market-icon-192.png",
+        "/icons/market-icon-512.png",
+        "/icons/market-icon-maskable-192.png",
+        "/icons/market-icon-maskable-512.png",
+      ]),
     ),
   );
   self.skipWaiting();

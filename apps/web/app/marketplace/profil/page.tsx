@@ -6,6 +6,7 @@ import { useAuth } from "../../lib/auth";
 import { api, ApiError, getToken } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { SelecteurAccent } from "../../components/ThemeAccent";
+import { SupprimerCompte } from "../../components/SupprimerCompte";
 import styles from "./page.module.css";
 
 interface Address {
@@ -34,6 +35,8 @@ interface Compte {
  */
 function ProfilContent() {
   const { t } = useLocale();
+  const { logout } = useAuth();
+  const router = useRouter();
 
   const [compte, setCompte] = useState<Compte | null>(null);
   const [adresses, setAdresses] = useState<Address[]>([]);
@@ -215,6 +218,12 @@ function ProfilContent() {
           </>
         )}
         <SelecteurAccent valeurActuelle={compte?.themeAccent} />
+        <SupprimerCompte
+          apresSuppression={() => {
+            logout();
+            router.replace("/marketplace");
+          }}
+        />
       </section>
 
       <section className={styles.section} id="adresses">
