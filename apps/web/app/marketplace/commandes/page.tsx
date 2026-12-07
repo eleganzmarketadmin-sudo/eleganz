@@ -8,17 +8,40 @@ import { api, ApiError, getToken } from "../../lib/api";
 import { formatDate, formatMoney } from "../../lib/money";
 import { StatusTag } from "../../components/StatusTag";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { prixUnitaireEffectif } from "../../lib/price-tiers";
 import styles from "./page.module.css";
 
 interface OrderLine {
   id: string;
   quantity: number;
   unitPrice: string;
-  variant?: { product: { id: string; name: string } };
+  // Demande de facture proforma (7 déc. 2026) — `sellPrice`/`priceTiers` ne
+  // servent qu'à comparer, pour une ligne encore PROFORMA_REQUESTED, le prix
+  // figé à la demande (`unitPrice` ci-dessus) au prix RÉELLEMENT en vigueur
+  // maintenant (voir nouveauPrixLigne plus bas) — jamais utilisés une fois
+  // la commande confirmée/créée directement.
+  variant?: { sellPrice: string; priceTiers?: { minQuantity: number; unitPrice: string }[]; product: { id: string; name: string } };
   // "Déchargement" d'un article par la boutique (4 déc. 2026) — voir
   // OrdersService.dechargerLigne côté API.
   dechargeAt: string | null;
   dechargeMotif: string | null;
+}
+
+/**
+ * Prix actuellement en vigueur pour cette ligne (prix de gros par palier
+ * inclus) — comparé à `l.unitPrice` (figé à la demande de proforma) pour
+ * avertir l'acheteur AVANT qu'il ne confirme (demande explicite du
+ * propriétaire : "il doit voir le changement"). Le prix réellement appliqué
+ * reste de toute façon recalculé côté serveur à la confirmation
+ * (OrdersService.confirmProformaRequest) — cet aperçu est purement informatif.
+ */
+function nouveauPrixLigne(l: OrderLine): number | null {
+  if (!l.variant) return null;
+  return prixUnitaireEffectif(
+    l.quantity,
+    Number(l.variant.sellPrice),
+    (l.variant.priceTiers ?? []).map((p) => ({ minQuantity: p.minQuantity, unitPrice: Number(p.unitPrice) })),
+  );
 }
 
 interface EchelonnementTranche {
@@ -70,6 +93,7 @@ interface Order {
 }
 
 const HUMEUR_PAR_STATUT: Record<string, "paye" | "attente" | "alerte" | "neutre"> = {
+  PROFORMA_REQUESTED: "attente",
   CREATED: "attente",
   PAYMENT_PENDING: "attente",
   PAYMENT_CONFIRMED: "paye",
@@ -88,6 +112,7 @@ const HUMEUR_PAR_STATUT: Record<string, "paye" | "attente" | "alerte" | "neutre"
 };
 
 const CLES_STATUT: Record<string, string> = {
+  PROFORMA_REQUESTED: "statut_proformaDemandee",
   CREATED: "statut_creee",
   PAYMENT_PENDING: "statut_paiementAttente",
   PAYMENT_CONFIRMED: "statut_paiementConfirme",
@@ -159,6 +184,25 @@ export default function CommandesPage() {
     }
   }
 
+  /**
+   * Confirmation d'une demande de facture proforma (7 déc. 2026, point 3 du
+   * prompt) — transforme la demande en commande réelle à livrer ; les prix
+   * sont recalculés par le serveur à CET instant (voir
+   * OrdersService.confirmProformaRequest), jamais ceux affichés ici (qui ne
+   * sont qu'un aperçu, voir nouveauPrixLigne plus haut).
+   */
+  async function confirmerProforma(shopOrderId: string) {
+    setEnCours(shopOrderId);
+    try {
+      await api.post(`/marketplace/orders/${shopOrderId}/confirm-proforma`);
+      recharger();
+    } catch (err) {
+      setErreur(err instanceof ApiError ? err.message : t("cmd_confirmationProformaImpossible"));
+    } finally {
+      setEnCours(null);
+    }
+  }
+
   // Annulation côté acheteur (demande du 16 oct. 2026, point 4) — n'est
   // proposée que tant que la boutique n'a pas commencé la préparation, les
   // mêmes statuts que le bouton d'annulation déjà existant côté Gestion
@@ -181,8 +225,8 @@ export default function CommandesPage() {
   // n'arrive qu'après IN_TRANSIT (trop tard pour annuler), donc la liste
   // "annulable" ne doit pas y inclure ce statut dans ce cas — sinon le
   // bouton "annuler" apparaîtrait à tort juste avant la livraison.
-  const STATUTS_ANNULABLES_PAIEMENT_COMMANDE = ["CREATED", "PAYMENT_PENDING", "PAYMENT_CONFIRMED", "ACCEPTED"];
-  const STATUTS_ANNULABLES_PAIEMENT_LIVRAISON = ["CREATED", "ACCEPTED"];
+  const STATUTS_ANNULABLES_PAIEMENT_COMMANDE = ["PROFORMA_REQUESTED", "CREATED", "PAYMENT_PENDING", "PAYMENT_CONFIRMED", "ACCEPTED"];
+  const STATUTS_ANNULABLES_PAIEMENT_LIVRAISON = ["PROFORMA_REQUESTED", "CREATED", "ACCEPTED"];
 
   function annulationPossible(commande: Order, so: ShopOrder): boolean {
     const circuit =
@@ -197,7 +241,7 @@ export default function CommandesPage() {
   // relais). Le backend (DisputesService.open) n'impose lui-même aucune
   // restriction de statut — cette liste est une simple aide à la décision
   // côté écran, pas une règle de sécurité.
-  const STATUTS_SANS_LITIGE_POSSIBLE = ["CANCELLED", "DISPUTED", "REFUNDED", "RETURN_REQUESTED"];
+  const STATUTS_SANS_LITIGE_POSSIBLE = ["PROFORMA_REQUESTED", "CANCELLED", "DISPUTED", "REFUNDED", "RETURN_REQUESTED"];
 
   function ouvrirLitige(so: ShopOrder) {
     setLitigePour(so);
@@ -324,6 +368,22 @@ export default function CommandesPage() {
                     label={CLES_STATUT[so.status] ? t(CLES_STATUT[so.status]) : so.status}
                     humeur={HUMEUR_PAR_STATUT[so.status] ?? "neutre"}
                   />
+                  {so.status === "PROFORMA_REQUESTED" && (
+                    <button
+                      disabled={enCours === so.id}
+                      onClick={() => confirmerProforma(so.id)}
+                      style={{
+                        border: "2px solid var(--color-vert-paiement)",
+                        color: "var(--color-vert-paiement)",
+                        background: "none",
+                        padding: "6px 10px",
+                        cursor: "pointer",
+                        fontWeight: 600,
+                      }}
+                    >
+                      {t("cmd_confirmerCommande")}
+                    </button>
+                  )}
                   {so.status === "DELIVERED_DECLARED" && (
                     <button
                       disabled={enCours === so.id}
@@ -391,6 +451,38 @@ export default function CommandesPage() {
                   )}
                 </span>
               </div>
+              {so.status === "PROFORMA_REQUESTED" && (() => {
+                // Demande de facture proforma (7 déc. 2026) — l'acheteur doit
+                // voir tout changement de prix AVANT de confirmer (demande
+                // explicite du propriétaire) ; ce qui est affiché ici n'est
+                // qu'un aperçu, le prix réellement appliqué est toujours
+                // recalculé côté serveur à la confirmation (voir
+                // OrdersService.confirmProformaRequest).
+                const lignesChangees = so.lines.filter((l) => {
+                  const nouveau = nouveauPrixLigne(l);
+                  return nouveau !== null && Math.abs(nouveau - Number(l.unitPrice)) > 0.001;
+                });
+                return (
+                  <div style={{ padding: "0 0 var(--espace-2)", fontSize: "0.8125rem" }}>
+                    <p style={{ margin: "0 0 4px", color: "var(--color-texte-muted)" }}>
+                      {t("cmd_noteProformaEnAttente")}
+                    </p>
+                    {lignesChangees.length > 0 && (
+                      <div style={{ color: "var(--color-flamme)", fontWeight: 600 }}>
+                        <p style={{ margin: "0 0 4px" }}>{t("cmd_prixModifieBanniere")}</p>
+                        {lignesChangees.map((l) => (
+                          <div key={l.id}>
+                            {l.variant?.product.name} —{" "}
+                            {t("cmd_ligneNouveauPrix")
+                              .replace("{{nouveau}}", formatMoney(nouveauPrixLigne(l)!, commande.currency))
+                              .replace("{{ancien}}", formatMoney(Number(l.unitPrice), commande.currency))}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               {so.echelonnements.length > 0 && (
                 <div style={{ padding: "0 0 var(--espace-2)" }}>
                   {so.echelonnements.map((ech) => (

@@ -12,6 +12,13 @@ import { prixUnitaireEffectif } from "../common/pricing.util";
 // que le paiement est réglé (mobile money) avant que la boutique n'accepte
 // la commande — adapté au paiement au moment de la commande.
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
+  // Demande de facture proforma (7 déc. 2026) — la seule transition
+  // générique possible ici est l'annulation/le refus (boutique ou
+  // acheteur) ; le passage à CREATED ne passe JAMAIS par cette carte
+  // générique, seulement par confirmProformaRequest ci-dessous (qui fait
+  // bien plus qu'un simple changement de statut : décompte de stock,
+  // paiement, échéancier).
+  PROFORMA_REQUESTED: [OrderStatus.CANCELLED],
   CREATED: [OrderStatus.PAYMENT_PENDING, OrderStatus.CANCELLED],
   PAYMENT_PENDING: [OrderStatus.PAYMENT_CONFIRMED, OrderStatus.CANCELLED],
   PAYMENT_CONFIRMED: [OrderStatus.ACCEPTED, OrderStatus.CANCELLED],
@@ -40,6 +47,10 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 // à confirmer au départ, et confirme la réception de l'argent au moment de
 // la livraison (une fois IN_TRANSIT), pas avant.
 const ALLOWED_TRANSITIONS_PAIEMENT_LIVRAISON: Record<OrderStatus, OrderStatus[]> = {
+  // Même remarque que sur ALLOWED_TRANSITIONS ci-dessus — aucune commande
+  // n'a encore de paiement enregistré au stade PROFORMA_REQUESTED, donc ce
+  // choix de circuit n'a de toute façon pas d'effet tant qu'elle y reste.
+  PROFORMA_REQUESTED: [OrderStatus.CANCELLED],
   CREATED: [OrderStatus.ACCEPTED, OrderStatus.CANCELLED],
   PAYMENT_PENDING: [], // étape inutilisée dans ce circuit
   PAYMENT_CONFIRMED: [OrderStatus.DELIVERED_DECLARED],
@@ -431,7 +442,17 @@ export class OrdersService {
         payments: { select: { method: true } },
         shopOrders: {
           include: {
-            lines: { include: { variant: { include: { product: { select: { id: true, name: true } } } } } },
+            // Demande de facture proforma (7 déc. 2026) — `priceTiers` (prix
+            // courant inclus via `include` par défaut sur variant, voir le
+            // reste du projet) permet à l'écran de comparer, pour une ligne
+            // encore PROFORMA_REQUESTED, le prix figé à la demande
+            // (`unitPrice`) au prix RÉELLEMENT en vigueur maintenant — avant
+            // que confirmProformaRequest ne le recalcule pour de vrai à la
+            // confirmation (demande explicite du propriétaire : l'acheteur
+            // "doit voir le changement").
+            lines: {
+              include: { variant: { include: { product: { select: { id: true, name: true } }, priceTiers: true } } },
+            },
             // L'acheteur voit seulement à qui sa commande est confiée pour
             // la livraison (prompt du 13 oct. 2026, point 3) — aucune autre
             // information sur le livreur (téléphone, véhicule...).
@@ -892,5 +913,423 @@ export class OrdersService {
       where: { id: tranche.id },
       data: { statut: "PAYEE", paidAt: new Date(), markedPaidByUserId: userId },
     });
+  }
+
+  // -------------------------------------------------------------------------
+  // Demande de facture proforma (7 déc. 2026, 3ᵉ volet du prompt) — l'acheteur
+  // demande un devis depuis son panier (createProformaRequest) AVANT tout
+  // engagement : aucun stock décompté, aucun paiement enregistré, à la
+  // différence de createOrder ci-dessus. La boutique répond en envoyant le
+  // document PROFORMA par WhatsApp (réutilise tel quel
+  // DocumentsService.generateForShopOrder, type PROFORMA, déjà dans
+  // NON_HOMOLOGATED_TYPES — aucun endpoint dédié nécessaire côté documents).
+  // L'acheteur confirme ensuite (confirmProformaRequest) : à CET instant
+  // seulement, les prix sont recalculés depuis le catalogue courant (jamais
+  // ceux figés à la demande — "si il y a changement de prix ... les nouveaux
+  // prix seront appliqués au moment de la confirmation", demande explicite du
+  // propriétaire), le stock est réellement décompté, et le paiement/
+  // échéancier éventuel sont mis en place — exactement comme createOrder,
+  // mais différé jusqu'à cet instant.
+  // -------------------------------------------------------------------------
+
+  /**
+   * Résout le panier en lignes par boutique avec le prix UNITAIRE
+   * COURAMMENT en vigueur (prix de gros par palier inclus) — aucun effet de
+   * bord (ni décompte de stock, ni vérification de disponibilité) : une
+   * demande de proforma n'est qu'un devis, elle ne réserve rien. Réutilisée
+   * par createProformaRequest ci-dessous ET par confirmProformaRequest (qui
+   * s'en ressert ligne par ligne pour comparer l'ancien prix figé au
+   * nouveau prix courant) — jamais par createOrder, qui a son propre code
+   * (avec décompte de stock inclus) laissé intact.
+   */
+  private async resoudreLignesParBoutique(
+    tx: Prisma.TransactionClient,
+    items: { variantId: string; quantity: number; paiementEchelonne?: boolean }[],
+    paiementEchelonneActivePlateforme: boolean,
+  ) {
+    const byShop = new Map<
+      string,
+      { variantId: string; quantity: number; unitPrice: number; productId: string; paiementEchelonneDemande: boolean }[]
+    >();
+    for (const item of items) {
+      const variant = await tx.variant.findUniqueOrThrow({
+        where: { id: item.variantId },
+        include: { product: true, priceTiers: true },
+      });
+      if (!variant.product.isPublished) {
+        throw new BadRequestException(`Le produit ${variant.product.name} n'est pas publié.`);
+      }
+      if (item.paiementEchelonne) {
+        if (!paiementEchelonneActivePlateforme) {
+          throw new BadRequestException("Le paiement échelonné n'est pas disponible actuellement.");
+        }
+        if (!variant.product.paiementEchelonneActif) {
+          throw new BadRequestException(`Le paiement échelonné n'est pas disponible pour ${variant.product.name}.`);
+        }
+      }
+      const prixUnitaire = prixUnitaireEffectif(
+        item.quantity,
+        Number(variant.sellPrice),
+        variant.priceTiers.map((p) => ({ minQuantity: p.minQuantity, unitPrice: Number(p.unitPrice) })),
+      );
+      const shopItems = byShop.get(variant.product.shopId) ?? [];
+      shopItems.push({
+        variantId: item.variantId,
+        quantity: item.quantity,
+        unitPrice: prixUnitaire,
+        productId: variant.product.id,
+        paiementEchelonneDemande: Boolean(item.paiementEchelonne),
+      });
+      byShop.set(variant.product.shopId, shopItems);
+    }
+    return byShop;
+  }
+
+  /**
+   * Taux de commission ELEGANZ Market actuellement en vigueur pour chaque
+   * boutique (bouquet Marketplace, exonération des 6 premiers mois, repli
+   * sur le taux par défaut de la plateforme) — même calcul que createOrder,
+   * extrait ici pour être réutilisé TEL QUEL à la fois à la demande de
+   * proforma (valeur purement indicative, affichée sur le devis) et à sa
+   * confirmation (où elle devient la commission réellement due — recalculée
+   * à cet instant, jamais celle figée à la demande, par le même principe
+   * que les prix).
+   */
+  private async resoudreCommissionParBoutique(
+    tx: Prisma.TransactionClient,
+    shopIds: string[],
+    platformSettings: {
+      marketplaceCommissionRateDefault: Prisma.Decimal | number | null;
+      marketplaceCommissionFreeMonths: number | null;
+    } | null,
+  ): Promise<Map<string, number>> {
+    const shopsAvecBouquet = await tx.shop.findMany({
+      where: { id: { in: shopIds } },
+      select: { id: true, freeTrialStartedAt: true, marketplaceBouquet: { select: { commissionRate: true } } },
+    });
+    const moisExoneration = platformSettings?.marketplaceCommissionFreeMonths ?? 0;
+    const now = new Date();
+    return new Map(
+      shopsAvecBouquet.map((s) => {
+        if (!s.freeTrialStartedAt) return [s.id, 0];
+        const finExoneration = new Date(s.freeTrialStartedAt);
+        finExoneration.setMonth(finExoneration.getMonth() + moisExoneration);
+        if (now < finExoneration) return [s.id, 0];
+        return [
+          s.id,
+          Number(s.marketplaceBouquet?.commissionRate ?? platformSettings?.marketplaceCommissionRateDefault ?? 0),
+        ];
+      }),
+    );
+  }
+
+  /**
+   * Demande de facture proforma (point 3 du prompt, 7 déc. 2026) — créée
+   * depuis le panier/checkout Marketplace, AVANT tout engagement : même
+   * forme de DTO que createOrder (CreateOrderDto), mais sans décompte de
+   * stock, sans OrderPayment, sans échéancier — juste un Order/ShopOrder(s)/
+   * OrderLine(s) au statut PROFORMA_REQUESTED, prix et commission indicatifs
+   * (recalculés pour de vrai à la confirmation, voir confirmProformaRequest).
+   */
+  async createProformaRequest(buyerId: string, dto: CreateOrderDto) {
+    const order = await this.prisma.$transaction(async (tx) => {
+      const platformSettings = await tx.platformSettings.findUnique({
+        where: { id: "platform" },
+        select: {
+          marketplaceCommissionRateDefault: true,
+          marketplaceCommissionFreeMonths: true,
+          marketplaceCommissionMinAmount: true,
+          paiementEchelonneActivePlateforme: true,
+        },
+      });
+
+      const byShop = await this.resoudreLignesParBoutique(
+        tx,
+        dto.items,
+        Boolean(platformSettings?.paiementEchelonneActivePlateforme),
+      );
+      const shopIds = [...byShop.keys()];
+      const tauxParBoutique = await this.resoudreCommissionParBoutique(tx, shopIds, platformSettings);
+
+      const order = await tx.order.create({
+        data: {
+          buyerId,
+          totalAmount: [...byShop.values()].flat().reduce((sum, l) => sum + l.quantity * l.unitPrice, 0),
+          buyerWhatsapp: dto.buyerWhatsapp,
+          buyerPhone: dto.buyerPhone,
+          deliveryCommune: dto.deliveryCommune,
+          deliveryQuartier: dto.deliveryQuartier,
+          deliveryAvenue: dto.deliveryAvenue,
+          deliveryRepere: dto.deliveryRepere,
+          deliveryNote: dto.deliveryNote,
+          // Intention de paiement (voir le commentaire sur
+          // Order.paymentMethodIntent) — jamais un OrderPayment réel tant
+          // que la proforma n'est pas confirmée.
+          paymentMethodIntent: dto.paymentMethod ?? null,
+          shopOrders: {
+            create: [...byShop.entries()].map(([shopId, items]) => {
+              const subtotal = items.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+              const taux = tauxParBoutique.get(shopId) ?? 0;
+              let commissionAmount = Math.round(subtotal * (taux / 100) * 100) / 100;
+              if (taux > 0 && platformSettings?.marketplaceCommissionMinAmount != null) {
+                commissionAmount = Math.max(commissionAmount, Number(platformSettings.marketplaceCommissionMinAmount));
+              }
+              return {
+                shopId,
+                status: OrderStatus.PROFORMA_REQUESTED,
+                subtotal,
+                commissionAmount,
+                lines: {
+                  create: items.map((it) => ({
+                    variantId: it.variantId,
+                    quantity: it.quantity,
+                    unitPrice: it.unitPrice,
+                    paiementEchelonneDemande: it.paiementEchelonneDemande,
+                  })),
+                },
+              };
+            }),
+          },
+        },
+        include: { shopOrders: { include: { lines: true } } },
+      });
+
+      await tx.orderStatusEvent.createMany({
+        data: order.shopOrders.map((so) => ({ shopOrderId: so.id, status: OrderStatus.PROFORMA_REQUESTED })),
+      });
+
+      return order;
+    });
+
+    this.notifierBoutiquesProformaDemandee(order.shopOrders.map((so) => so.shopId)).catch((err) => {
+      this.logger.error(`Notification "proforma demandée" échouée pour la commande ${order.id}`, err);
+    });
+
+    return order;
+  }
+
+  private async notifierBoutiquesProformaDemandee(shopIds: string[]) {
+    const uniqueShopIds = [...new Set(shopIds)];
+    const shops = await this.prisma.shop.findMany({
+      where: { id: { in: uniqueShopIds } },
+      select: {
+        id: true,
+        name: true,
+        ownerId: true,
+        staff: { where: { active: true }, select: { userId: true } },
+      },
+    });
+    for (const shop of shops) {
+      const destinataires = [shop.ownerId, ...shop.staff.map((s) => s.userId)];
+      await this.notifications.notifierUtilisateurs(destinataires, {
+        type: NotificationType.PROFORMA_DEMANDEE,
+        title: "Demande de facture proforma",
+        body: `${shop.name} a reçu une demande de facture proforma — envoyez-la par WhatsApp depuis Commandes.`,
+        link: "/commandes",
+      });
+    }
+  }
+
+  /**
+   * Confirmation par l'acheteur d'une demande de facture proforma (point 3
+   * du prompt, 7 déc. 2026) — transforme la simple demande (ni stock
+   * réservé, ni paiement enregistré) en commande réelle à livrer. Les prix
+   * ET la commission sont TOUJOURS recalculés depuis l'état actuel du
+   * catalogue à CET instant précis (jamais ceux figés à la demande —
+   * demande explicite du propriétaire : "si il y a changement de prix ...
+   * les nouveaux prix seront appliqués au moment de la confirmation"), le
+   * stock est décompté pour de vrai (même garde atomique que createOrder —
+   * la proforma n'ayant jamais réservé ce stock, la confirmation peut échouer
+   * si entre-temps l'article s'est vendu ailleurs), et le paiement/
+   * échéancier sont mis en place exactement comme createOrder l'aurait fait
+   * à la création si la commande avait été directe.
+   */
+  async confirmProformaRequest(shopOrderId: string, buyerId: string) {
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const shopOrder = await tx.shopOrder.findUniqueOrThrow({
+        where: { id: shopOrderId },
+        include: { order: true, lines: true },
+      });
+      if (shopOrder.order.buyerId !== buyerId) {
+        throw new ForbiddenException("Cette commande ne vous appartient pas.");
+      }
+      if (shopOrder.status !== OrderStatus.PROFORMA_REQUESTED) {
+        throw new BadRequestException("Cette demande de facture proforma n'est plus en attente de confirmation.");
+      }
+
+      const platformSettings = await tx.platformSettings.findUnique({
+        where: { id: "platform" },
+        select: {
+          marketplaceCommissionRateDefault: true,
+          marketplaceCommissionFreeMonths: true,
+          marketplaceCommissionMinAmount: true,
+          paiementEchelonneActivePlateforme: true,
+        },
+      });
+
+      // Prix ET disponibilité recalculés MAINTENANT (voir le commentaire de
+      // la méthode) — chaque ligne redevient une vérification + un décompte
+      // atomique de stock, exactement comme createOrder, puisque la
+      // proforma n'a jamais réservé ce stock.
+      const lignesAJour: {
+        id: string;
+        variantId: string;
+        quantity: number;
+        unitPrice: number;
+        productId: string;
+        paiementEchelonneDemande: boolean;
+      }[] = [];
+      for (const ligne of shopOrder.lines) {
+        const variant = await tx.variant.findUniqueOrThrow({
+          where: { id: ligne.variantId },
+          include: { product: true, priceTiers: true },
+        });
+        if (!variant.product.isPublished) {
+          throw new BadRequestException(`Le produit ${variant.product.name} n'est plus disponible à la vente.`);
+        }
+        const resultat = await tx.variant.updateMany({
+          where: { id: ligne.variantId, stockQty: { gte: ligne.quantity } },
+          data: { stockQty: { decrement: ligne.quantity } },
+        });
+        if (resultat.count === 0) {
+          throw new BadRequestException(
+            `Stock insuffisant pour confirmer "${variant.product.name}" : ${variant.stockQty} disponible(s).`,
+          );
+        }
+        await tx.stockMovement.create({
+          data: {
+            shopId: variant.product.shopId,
+            variantId: ligne.variantId,
+            type: StockMovementType.ONLINE_SALE_RESERVED,
+            quantity: -ligne.quantity,
+          },
+        });
+
+        const prixUnitaire = prixUnitaireEffectif(
+          ligne.quantity,
+          Number(variant.sellPrice),
+          variant.priceTiers.map((p) => ({ minQuantity: p.minQuantity, unitPrice: Number(p.unitPrice) })),
+        );
+        // L'option échelonnée a pu être désactivée (plateforme ou produit)
+        // entre la demande et la confirmation — la ligne redevient alors
+        // simplement payable normalement, jamais un blocage de toute la
+        // confirmation pour autant (cohérent avec le reste du module : on
+        // ne fait jamais échouer une commande entière à cause d'un
+        // réglage qui a changé entre-temps, voir le secours défensif de
+        // createOrder plus haut).
+        const paiementEchelonneDemande =
+          ligne.paiementEchelonneDemande &&
+          Boolean(platformSettings?.paiementEchelonneActivePlateforme) &&
+          variant.product.paiementEchelonneActif;
+
+        await tx.orderLine.update({ where: { id: ligne.id }, data: { unitPrice: prixUnitaire } });
+        lignesAJour.push({
+          id: ligne.id,
+          variantId: ligne.variantId,
+          quantity: ligne.quantity,
+          unitPrice: prixUnitaire,
+          productId: variant.product.id,
+          paiementEchelonneDemande,
+        });
+      }
+
+      const nouveauSousTotal = lignesAJour.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+      const montantEchelonneTotal = lignesAJour
+        .filter((l) => l.paiementEchelonneDemande)
+        .reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+      const montantPayeMaintenant = nouveauSousTotal - montantEchelonneTotal;
+
+      // Commission recalculée au taux ACTUELLEMENT en vigueur — même
+      // raisonnement que pour les prix ci-dessus.
+      const tauxParBoutique = await this.resoudreCommissionParBoutique(tx, [shopOrder.shopId], platformSettings);
+      const taux = tauxParBoutique.get(shopOrder.shopId) ?? 0;
+      let commissionAmount = Math.round(nouveauSousTotal * (taux / 100) * 100) / 100;
+      if (taux > 0 && platformSettings?.marketplaceCommissionMinAmount != null) {
+        commissionAmount = Math.max(commissionAmount, Number(platformSettings.marketplaceCommissionMinAmount));
+      }
+
+      const shopOrderMisAJour = await tx.shopOrder.update({
+        where: { id: shopOrderId },
+        data: { status: OrderStatus.CREATED, subtotal: nouveauSousTotal, commissionAmount },
+      });
+      await tx.orderStatusEvent.create({ data: { shopOrderId, status: OrderStatus.CREATED } });
+
+      // Paiement (voir le commentaire sur Order.paymentMethodIntent) —
+      // construit maintenant depuis l'intention enregistrée à la demande,
+      // jamais créé plus tôt. Omis entièrement quand il ne reste rien à
+      // payer maintenant (panier intégralement échelonné), même convention
+      // que createOrder.
+      if (montantPayeMaintenant > 0) {
+        await tx.orderPayment.create({
+          data: {
+            orderId: shopOrder.orderId,
+            method:
+              shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
+                ? PaymentMethod.MOBILE_MONEY
+                : PaymentMethod.CASH_ON_DELIVERY,
+            provider:
+              shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
+                ? "mobile_money_a_la_livraison"
+                : "cash_on_delivery",
+            amount: montantPayeMaintenant,
+            confirmed: false,
+          },
+        });
+      }
+
+      // Échéancier(s) — même logique que createOrder, fusionnée par produit
+      // (voir le commentaire sur EchelonnementAchat dans schema.prisma).
+      const parProduit = new Map<string, typeof lignesAJour>();
+      for (const l of lignesAJour) {
+        if (!l.paiementEchelonneDemande) continue;
+        const liste = parProduit.get(l.productId) ?? [];
+        liste.push(l);
+        parProduit.set(l.productId, liste);
+      }
+      for (const [productId, lignesEchelonnees] of parProduit) {
+        const produit = await tx.product.findUniqueOrThrow({
+          where: { id: productId },
+          select: { paiementEchelonneNombreTranches: true, paiementEchelonneTauxInteretPct: true },
+        });
+        const nombreTranches = produit.paiementEchelonneNombreTranches ?? 1;
+        const tauxInteretPct = Number(produit.paiementEchelonneTauxInteretPct ?? 0);
+        const montantCash = lignesEchelonnees.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+        const montantTotal = Math.round(montantCash * (1 + tauxInteretPct / 100) * 100) / 100;
+
+        const echelonnement = await tx.echelonnementAchat.create({
+          data: { shopOrderId, productId, nombreTranches, tauxInteretPct, montantCash, montantTotal },
+        });
+
+        const montantParTranche = Math.round((montantTotal / nombreTranches) * 100) / 100;
+        const dateCommande = new Date();
+        let cumul = 0;
+        for (let numero = 1; numero <= nombreTranches; numero++) {
+          const estDerniere = numero === nombreTranches;
+          const montant = estDerniere ? Math.round((montantTotal - cumul) * 100) / 100 : montantParTranche;
+          cumul += montant;
+          const dateEcheance = new Date(dateCommande);
+          dateEcheance.setMonth(dateEcheance.getMonth() + (numero - 1));
+          await tx.echelonnementTranche.create({
+            data: { echelonnementId: echelonnement.id, numero, montant, dateEcheance },
+          });
+        }
+
+        await tx.orderLine.updateMany({
+          where: { shopOrderId, variantId: { in: lignesEchelonnees.map((l) => l.variantId) } },
+          data: { echelonnementId: echelonnement.id },
+        });
+      }
+
+      return shopOrderMisAJour;
+    });
+
+    // Notification à la boutique (hors transaction, comme partout ailleurs
+    // dans ce module) — réutilise notifierBoutiquesCommandeRecue : la
+    // proforma vient littéralement de devenir une commande à préparer.
+    this.notifierBoutiquesCommandeRecue([updated.shopId]).catch((err) => {
+      this.logger.error(`Notification "commande reçue" (ex-proforma) échouée pour ${shopOrderId}`, err);
+    });
+
+    return updated;
   }
 }

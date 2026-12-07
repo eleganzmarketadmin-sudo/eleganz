@@ -1609,6 +1609,15 @@ model ShopCustomer {
 // ---------------------------------------------------------------------------
 
 enum OrderStatus {
+  // Demande de facture proforma (7 déc. 2026, 3ᵉ volet) — un ShopOrder naît
+  // dans cet état quand l'acheteur demande seulement un devis depuis son
+  // panier, AVANT tout engagement réel : ni stock décompté, ni paiement
+  // enregistré (voir OrdersService.createProformaRequest). Il ne devient une
+  // vraie commande (statut CREATED, stock décompté, paiement/échéancier mis
+  // en place) qu'à la confirmation explicite de l'acheteur
+  // (OrdersService.confirmProformaRequest), qui recalcule alors les prix
+  // depuis le catalogue courant — jamais ceux figés à la demande.
+  PROFORMA_REQUESTED
   CREATED
   PAYMENT_PENDING
   PAYMENT_CONFIRMED
@@ -1647,6 +1656,16 @@ model Order {
   deliveryAvenue   String?
   deliveryRepere   String?
   deliveryNote     String?
+
+  // Intention de paiement capturée à la DEMANDE de facture proforma (7 déc.
+  // 2026) — "CASH" ou "MOBILE_MONEY" (mêmes valeurs que
+  // CreateOrderDto.paymentMethod), jamais la commande réelle tant que la
+  // proforma n'est pas confirmée : OrdersService.confirmProformaRequest s'en
+  // sert pour construire l'OrderPayment au moment de la confirmation, par
+  // symétrie avec dto.paymentMethod côté createOrder. `null` pour toute
+  // commande créée directement (createOrder), qui n'en a jamais eu besoin
+  // puisqu'elle construit son OrderPayment immédiatement.
+  paymentMethodIntent String?
 
   shopOrders ShopOrder[]
   payments   OrderPayment[]
@@ -1760,6 +1779,16 @@ model OrderLine {
   // OrdersService.dechargerLigne), jamais une valeur générée par le système.
   dechargeAt    DateTime?
   dechargeMotif String?
+
+  // Demande de facture proforma (7 déc. 2026) — choix de l'acheteur,
+  // capturé à la DEMANDE (ShopOrder.status PROFORMA_REQUESTED), de payer
+  // CETTE ligne en tranches si la commande est confirmée — jamais
+  // l'échéancier lui-même (créé seulement à la confirmation, voir
+  // OrdersService.confirmProformaRequest), juste l'intention, par symétrie
+  // avec OrderItemDto.paiementEchelonne côté createOrder. `false` pour
+  // toute ligne d'une commande créée directement, qui n'en a jamais eu
+  // besoin (son échéancier, s'il y en a un, existe déjà dès la création).
+  paiementEchelonneDemande Boolean @default(false)
 }
 
 // Paiement échelonné — "achat par tranche" (26 nov. 2026, demande
@@ -4180,6 +4209,7 @@ model AccountingClosureReopenLog {
 
 enum NotificationType {
   COMMANDE_RECUE // nouvelle sous-commande reçue par une boutique
+  PROFORMA_DEMANDEE // demande de facture proforma reçue par une boutique (7 déc. 2026) — distincte de COMMANDE_RECUE : rien à préparer tant que l'acheteur n'a pas confirmé
   NOUVEAU_MESSAGE // nouveau message dans une conversation
   ECHEANCE_A_VENIR // relance avant échéance (chantier C, à venir)
   ECHEANCE_DEPASSEE // relance après échéance (chantier C, à venir)

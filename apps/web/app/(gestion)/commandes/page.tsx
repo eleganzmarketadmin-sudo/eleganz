@@ -103,6 +103,10 @@ const STATUTS_DECHARGE_AUTORISEE = new Set([
 // confirmation de réception reste un geste de l'acheteur. Circuit adapté au
 // paiement au moment de la commande (mobile money).
 const TRANSITIONS_STAFF: Record<string, { cible: string; cle: string; annulation?: boolean }[]> = {
+  // Demande de facture proforma (7 déc. 2026) — la boutique peut décliner
+  // une demande (rupture de stock, article retiré...) avant même que
+  // l'acheteur ne confirme ; voir OrdersService (ALLOWED_TRANSITIONS).
+  PROFORMA_REQUESTED: [{ cible: "CANCELLED", cle: "action_annuler", annulation: true }],
   CREATED: [
     { cible: "PAYMENT_PENDING", cle: "gcmd_marquerPaiementAttente" },
     { cible: "CANCELLED", cle: "action_annuler", annulation: true },
@@ -132,6 +136,7 @@ const TRANSITIONS_STAFF: Record<string, { cible: string; cle: string; annulation
 // directement, et la confirmation de paiement est demandée une fois la
 // commande en route, juste avant de déclarer la livraison.
 const TRANSITIONS_STAFF_PAIEMENT_LIVRAISON: Record<string, { cible: string; cle: string; annulation?: boolean }[]> = {
+  PROFORMA_REQUESTED: [{ cible: "CANCELLED", cle: "action_annuler", annulation: true }],
   CREATED: [
     { cible: "ACCEPTED", cle: "gcmd_accepterCommande" },
     { cible: "CANCELLED", cle: "action_annuler", annulation: true },
@@ -162,6 +167,7 @@ function transitionsPour(so: ShopOrder): { cible: string; cle: string; annulatio
 }
 
 const CLES_STATUT: Record<string, string> = {
+  PROFORMA_REQUESTED: "statut_proformaDemandee",
   CREATED: "statut_creee",
   PAYMENT_PENDING: "statut_paiementAttente",
   PAYMENT_CONFIRMED: "statut_paiementConfirme",
@@ -180,6 +186,7 @@ const CLES_STATUT: Record<string, string> = {
 };
 
 const HUMEUR_PAR_STATUT: Record<string, "paye" | "attente" | "alerte" | "neutre"> = {
+  PROFORMA_REQUESTED: "attente",
   CREATED: "attente",
   PAYMENT_PENDING: "attente",
   CANCELLED: "alerte",
@@ -462,6 +469,44 @@ function CommandesContent() {
     }
   }
 
+  /**
+   * Envoie la facture PROFORMA par WhatsApp (7 déc. 2026, 3ᵉ volet) — même
+   * mécanisme que partagerFactureWhatsapp ci-dessus (type de document et
+   * message différents), pour une demande encore PROFORMA_REQUESTED :
+   * l'acheteur reçoit le devis et pourra confirmer sa commande depuis "Mes
+   * commandes" dès qu'il l'a reçu.
+   */
+  async function envoyerProformaWhatsapp(so: ShopOrder) {
+    const numero = so.order.buyerWhatsapp || so.order.buyerPhone;
+    if (!numero) return;
+    let fenetre: Window | null = null;
+    try {
+      fenetre = window.open("", "_blank");
+    } catch {
+      fenetre = null;
+    }
+    setEnCours(so.id);
+    setErreur(null);
+    try {
+      const document = await api.post<{ id: string }>(
+        `/shops/${currentShop!.id}/documents/shop-order/${so.id}`,
+        { type: "PROFORMA", inclureSignature },
+      );
+      const lienFacture = construireUrlPdfPublique(document.id);
+      const nomClient = so.order.buyer?.fullName ?? t("gcmd_acheteurFallback");
+      const message = t("gcmd_messageWhatsappProforma")
+        .replace("{{client}}", nomClient)
+        .replace("{{boutique}}", currentShop!.name)
+        .replace("{{lien}}", lienFacture);
+      ouvrirPartageWhatsapp(fenetre, numero, message);
+    } catch (err) {
+      fenetre?.close();
+      setErreur(err instanceof ApiError ? err.message : t("gcmd_generationDocumentImpossible"));
+    } finally {
+      setEnCours(null);
+    }
+  }
+
   return (
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
@@ -572,7 +617,7 @@ function CommandesContent() {
                 )}
               </div>
             )}
-            {!["CLOSED", "CANCELLED", "REFUNDED"].includes(so.status) && (
+            {!["CLOSED", "CANCELLED", "REFUNDED", "PROFORMA_REQUESTED"].includes(so.status) && (
               <div className={styles.contact}>
                 <div className={styles.contactLigne}>
                   <strong>{t("gcmd_livreurLabel")}</strong>
@@ -744,9 +789,20 @@ function CommandesContent() {
                   {t(transition.cle)}
                 </button>
               ))}
-              <button className={styles.boutonAction} onClick={() => imprimerBonLivraison(so.id)}>
-                {t("gcmd_imprimerBonLivraison")}
-              </button>
+              {so.status !== "PROFORMA_REQUESTED" && (
+                <button className={styles.boutonAction} onClick={() => imprimerBonLivraison(so.id)}>
+                  {t("gcmd_imprimerBonLivraison")}
+                </button>
+              )}
+              {so.status === "PROFORMA_REQUESTED" && (so.order.buyerWhatsapp || so.order.buyerPhone) && (
+                <button
+                  className={styles.boutonAction}
+                  disabled={enCours === so.id}
+                  onClick={() => envoyerProformaWhatsapp(so)}
+                >
+                  {t("gcmd_envoyerProformaWhatsapp")}
+                </button>
+              )}
               {HUMEUR_PAR_STATUT[so.status] === "paye" && (so.order.buyerWhatsapp || so.order.buyerPhone) && (
                 <button
                   className={styles.boutonAction}
@@ -756,7 +812,7 @@ function CommandesContent() {
                   {t("gcmd_partagerFactureWhatsapp")}
                 </button>
               )}
-              {!["DISPUTED", "CANCELLED", "REFUNDED", "CLOSED"].includes(so.status) && (
+              {!["DISPUTED", "CANCELLED", "REFUNDED", "CLOSED", "PROFORMA_REQUESTED"].includes(so.status) && (
                 <button
                   className={`${styles.boutonAction} ${styles.boutonAnnuler}`}
                   onClick={() => {

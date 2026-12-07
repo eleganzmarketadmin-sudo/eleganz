@@ -15,6 +15,22 @@ export class BuyerOrdersController {
     return this.ordersService.createOrder(user.id, dto);
   }
 
+  // Demande de facture proforma (7 déc. 2026, 3ᵉ volet) — même forme de DTO
+  // que la création directe ci-dessus, mais sans aucun engagement : voir
+  // OrdersService.createProformaRequest.
+  @Post("proforma")
+  requestProforma(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateOrderDto) {
+    return this.ordersService.createProformaRequest(user.id, dto);
+  }
+
+  // Confirmation d'une demande de proforma (7 déc. 2026) — transforme la
+  // demande en commande réelle, prix recalculés à cet instant précis (voir
+  // OrdersService.confirmProformaRequest).
+  @Post(":shopOrderId/confirm-proforma")
+  confirmProforma(@CurrentUser() user: AuthenticatedUser, @Param("shopOrderId") shopOrderId: string) {
+    return this.ordersService.confirmProformaRequest(shopOrderId, user.id);
+  }
+
   @Get("mine")
   mine(@CurrentUser() user: AuthenticatedUser) {
     return this.ordersService.listForBuyer(user.id);
