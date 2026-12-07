@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PartenaireShell } from "../PartenaireShell";
+import { usePartenaireProfil } from "../partner-profil-context";
 import { api } from "../../lib/api";
 import { useCart } from "../../lib/cart-context";
 import { formatMoney } from "../../lib/money";
@@ -28,35 +29,25 @@ interface Produit {
 
 // Catalogue du portail partenaires (7 déc. 2026, 4ᵉ volet — "accès aux
 // produits vendus") — même endpoint public que la fiche boutique Marketplace
-// (/marketplace/products?shopSlug=…), simplement filtré sur LA boutique du
-// partenaire (connue via /partner-portal/me, voir PartenaireShell) : un
-// partenaire n'a jamais besoin de parcourir d'autres boutiques que la
-// sienne. Paiement échelonné (fonctionnalité acheteur grand public,
-// indépendante du circuit crédit-partenaire) volontairement absent ici —
-// voir ALLOWED_TRANSITIONS_PARTENAIRE dans orders.service.ts : les
-// conditions commerciales du partenaire remplacent de toute façon le choix
-// de mode de paiement envoyé à la commande.
+// (/marketplace/products?shopSlug=…), simplement filtré sur LA BOUTIQUE
+// ACTIVE du sélecteur (usePartenaireProfil, voir PartenaireShell — 6ᵉ volet,
+// multi-boutiques : "prevoir les boutonts tri pour permettre la navigation
+// dans le catalogue d'un seul partenaire"). Paiement échelonné
+// (fonctionnalité acheteur grand public, indépendante du circuit
+// crédit-partenaire) volontairement absent ici — voir
+// ALLOWED_TRANSITIONS_PARTENAIRE dans orders.service.ts : les conditions
+// commerciales du partenaire remplacent de toute façon le choix de mode de
+// paiement envoyé à la commande.
 function CatalogueContent() {
   const { t } = useLocale();
   const { ajouter } = useCart();
-  const [shopSlug, setShopSlug] = useState<string | null>(null);
-  const [shopName, setShopName] = useState("");
+  const { profilActif } = usePartenaireProfil();
+  const shopSlug = profilActif?.shop.slug ?? null;
+  const shopName = profilActif?.shop.name ?? "";
   const [produits, setProduits] = useState<Produit[]>([]);
   const [chargement, setChargement] = useState(true);
   const [quantites, setQuantites] = useState<Record<string, number>>({});
   const [ajoutes, setAjoutes] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    api
-      .get<{ shop: { slug: string; name: string } }>("/partner-portal/me")
-      .then((p) => {
-        setShopSlug(p.shop.slug);
-        setShopName(p.shop.name);
-      })
-      .catch(() => {
-        // PartenaireShell affiche déjà l'écran d'erreur si ce profil échoue.
-      });
-  }, []);
 
   useEffect(() => {
     if (!shopSlug) return;

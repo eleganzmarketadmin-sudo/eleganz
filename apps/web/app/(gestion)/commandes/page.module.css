@@ -2,6 +2,31 @@
   margin-bottom: var(--espace-5);
 }
 
+/* Filtres Marketplace / Partenaires / Demandes de proforma (7 déc. 2026,
+   1ᵉʳ volet) — repris tel quel de (gestion)/factures/page.module.css
+   (.filtres/.filtreBouton/.filtreBoutonActif), même motif de bouton-onglet
+   déjà établi dans Gestion pour ce genre de barre de filtre. */
+.filtres {
+  display: flex;
+  gap: var(--espace-1);
+  flex-wrap: wrap;
+}
+
+.filtreBouton {
+  padding: var(--espace-2) var(--espace-3);
+  border: 2px solid var(--color-ink);
+  background: var(--color-surface);
+  cursor: pointer;
+  min-height: 40px;
+  font-weight: 500;
+}
+
+.filtreBoutonActif {
+  background: var(--color-encre-fixe);
+  border-color: var(--color-encre-fixe);
+  color: #fff;
+}
+
 .commande {
   border: 2px solid var(--color-ink);
   margin-bottom: var(--espace-4);

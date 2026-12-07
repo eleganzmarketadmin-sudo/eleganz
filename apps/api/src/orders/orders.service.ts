@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateOrderDto } from "./dto/create-order.dto";
-import { NotificationType, OrderStatus, PaymentMethod, Prisma, StockMovementType } from "@eleganz/database";
+import { DocumentType, NotificationType, OrderStatus, PaymentMethod, Prisma, StockMovementType } from "@eleganz/database";
 import { AccountingService } from "../finance/accounting.service";
 import { NotificationsService } from "../notifications/notifications.service";
 import { prixUnitaireEffectif } from "../common/pricing.util";
@@ -237,34 +237,29 @@ export class OrdersService {
         .flat()
         .reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
 
-      // Portion échelonnée du total, toutes boutiques confondues — exclue de
-      // l'OrderPayment créé plus bas, qui ne doit couvrir que ce qui reste à
-      // régler maintenant (voir le commentaire sur EchelonnementAchat.
+      // Portion échelonnée (voir le commentaire sur EchelonnementAchat.
       // montantCash dans schema.prisma : l'intérêt est réglé via les
-      // tranches, jamais via cet OrderPayment).
-      const montantEchelonneTotal = [...byShop.values()]
-        .flat()
-        .filter((l) => l.paiementEchelonne)
-        .reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
-      const montantPayeMaintenant = totalAmount - montantEchelonneTotal;
+      // tranches, jamais via un OrderPayment) — calculée BOUTIQUE PAR
+      // BOUTIQUE plus bas (infosPaiementParBoutique), plus globalement ici
+      // depuis le 6ᵉ volet du 7 déc. 2026 (chaque sous-commande a désormais
+      // son propre OrderPayment).
 
       // Partenaire d'affaires (7 déc. 2026, décision verrouillée : "circuit
-      // distinct avec conditions propres") — un achat DIRECT (sans passer
-      // par une proforma) bascule sur les conditions commerciales accordées
-      // par la boutique plutôt que sur un paiement attendu à la commande/
-      // livraison, mais UNIQUEMENT si CE compte est partenaire actif de
-      // TOUTES les boutiques du panier : un panier mélangeant une boutique
-      // partenaire et une boutique ordinaire reste payé normalement partout,
-      // pour ne jamais inventer une garantie de crédit qu'une boutique n'a
-      // pas explicitement accordée.
+      // distinct avec conditions propres", étendue le même jour, 6ᵉ volet,
+      // "diviser automatiquement par boutique") — un achat DIRECT (sans
+      // passer par une proforma) bascule sur les conditions commerciales
+      // accordées par la boutique plutôt que sur un paiement attendu à la
+      // commande/livraison, BOUTIQUE PAR BOUTIQUE : un panier mélangeant une
+      // boutique partenaire et une boutique ordinaire (ou deux boutiques
+      // partenaires à des conditions différentes) applique désormais les
+      // conditions de CHACUNE indépendamment — chaque sous-commande reçoit
+      // son propre OrderPayment plus bas, jamais un seul réglage global pour
+      // tout le panier comme avant ce chantier.
       const partenariats = await tx.shopPartner.findMany({
         where: { shopId: { in: [...byShop.keys()] }, userId: buyerId, active: true },
         select: { shopId: true, paymentTermsDays: true },
       });
-      const estAchatPartenaire = byShop.size > 0 && partenariats.length === byShop.size;
-      const delaiPaiementJours = estAchatPartenaire
-        ? Math.min(...partenariats.map((p) => p.paymentTermsDays ?? 0))
-        : null;
+      const delaiParBoutique = new Map(partenariats.map((p) => [p.shopId, p.paymentTermsDays ?? null]));
 
       // Commission ELEGANZ Market (14 oct. 2026, plan commercial) : taux du
       // bouquet Marketplace de la boutique, sinon le taux par défaut de la
@@ -313,6 +308,16 @@ export class OrdersService {
         }),
       );
 
+      // Infos de paiement par boutique (7 déc. 2026, 6ᵉ volet) — calculées en
+      // même temps que subtotal/commissionAmount ci-dessous (même boucle sur
+      // byShop), mais appliquées APRÈS la création de la commande : il faut
+      // l'id réel de chaque ShopOrder (généré par Prisma) pour rattacher
+      // l'OrderPayment correspondant via son nouveau `shopOrderId`.
+      const infosPaiementParBoutique = new Map<
+        string,
+        { montantPayeMaintenant: number; estPartenaire: boolean; delaiPaiementJours: number | null }
+      >();
+
       const order = await tx.order.create({
         data: {
           buyerId,
@@ -324,39 +329,6 @@ export class OrdersService {
           deliveryAvenue: dto.deliveryAvenue,
           deliveryRepere: dto.deliveryRepere,
           deliveryNote: dto.deliveryNote,
-          // Intention de paiement (demande du 10 nov. 2026, point 4) — simple
-          // enregistrement informatif (`confirmed: false`, aucune passerelle
-          // branchée) : voir le commentaire sur CreateOrderDto.paymentMethod.
-          // Paiement échelonné (26 nov. 2026) : ne couvre que la portion non
-          // échelonnée (`montantPayeMaintenant`) — omis entièrement quand
-          // elle est nulle (panier intégralement échelonné), ce qu'acceptent
-          // déjà tous les lecteurs existants (`payments?.[0]`).
-          ...(montantPayeMaintenant > 0
-            ? {
-                payments: {
-                  create: estAchatPartenaire
-                    ? {
-                        method: PaymentMethod.PARTNER_CREDIT,
-                        provider: "partenaire_conditions_commerciales",
-                        amount: montantPayeMaintenant,
-                        confirmed: false,
-                        dueDate:
-                          delaiPaiementJours != null
-                            ? new Date(Date.now() + delaiPaiementJours * 24 * 60 * 60 * 1000)
-                            : null,
-                      }
-                    : {
-                        method:
-                          dto.paymentMethod === "MOBILE_MONEY"
-                            ? PaymentMethod.MOBILE_MONEY
-                            : PaymentMethod.CASH_ON_DELIVERY,
-                        provider: dto.paymentMethod === "MOBILE_MONEY" ? "mobile_money_a_la_livraison" : "cash_on_delivery",
-                        amount: montantPayeMaintenant,
-                        confirmed: false,
-                      },
-                },
-              }
-            : {}),
           shopOrders: {
             create: [...byShop.entries()].map(([shopId, items]) => {
               const subtotal = items.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
@@ -369,6 +341,22 @@ export class OrdersService {
               if (taux > 0 && platformSettings?.marketplaceCommissionMinAmount != null) {
                 commissionAmount = Math.max(commissionAmount, Number(platformSettings.marketplaceCommissionMinAmount));
               }
+
+              // Portion échelonnée propre à CETTE boutique (le reste suit
+              // exactement le raisonnement de montantPayeMaintenant plus
+              // haut, mais boutique par boutique plutôt que pour tout le
+              // panier — nécessaire pour que chaque OrderPayment ne couvre
+              // que ce qui reste réellement à régler maintenant pour SA
+              // sous-commande).
+              const montantEchelonneBoutique = items
+                .filter((l) => l.paiementEchelonne)
+                .reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
+              infosPaiementParBoutique.set(shopId, {
+                montantPayeMaintenant: subtotal - montantEchelonneBoutique,
+                estPartenaire: delaiParBoutique.has(shopId),
+                delaiPaiementJours: delaiParBoutique.get(shopId) ?? null,
+              });
+
               return {
                 shopId,
                 subtotal,
@@ -393,6 +381,47 @@ export class OrdersService {
       await tx.orderStatusEvent.createMany({
         data: order.shopOrders.map((so) => ({ shopOrderId: so.id, status: OrderStatus.CREATED })),
       });
+
+      // OrderPayment — UN PAR SOUS-COMMANDE (7 déc. 2026, 6ᵉ volet) : chaque
+      // boutique applique désormais ses propres conditions (crédit partenaire
+      // ou paiement classique), jamais un seul réglage pour toute la commande
+      // comme avant ce chantier. Intention de paiement (demande du 10 nov.
+      // 2026, point 4) — simple enregistrement informatif (`confirmed:
+      // false`, aucune passerelle branchée) : voir le commentaire sur
+      // CreateOrderDto.paymentMethod. Paiement échelonné (26 nov. 2026) : ne
+      // couvre que la portion non échelonnée de CETTE boutique — omis
+      // entièrement quand elle est nulle (sous-commande intégralement
+      // échelonnée).
+      const paiementsACreer = order.shopOrders
+        .map((so) => {
+          const info = infosPaiementParBoutique.get(so.shopId);
+          if (!info || info.montantPayeMaintenant <= 0) return null;
+          return info.estPartenaire
+            ? {
+                orderId: order.id,
+                shopOrderId: so.id,
+                method: PaymentMethod.PARTNER_CREDIT,
+                provider: "partenaire_conditions_commerciales",
+                amount: info.montantPayeMaintenant,
+                confirmed: false,
+                dueDate:
+                  info.delaiPaiementJours != null
+                    ? new Date(Date.now() + info.delaiPaiementJours * 24 * 60 * 60 * 1000)
+                    : null,
+              }
+            : {
+                orderId: order.id,
+                shopOrderId: so.id,
+                method: dto.paymentMethod === "MOBILE_MONEY" ? PaymentMethod.MOBILE_MONEY : PaymentMethod.CASH_ON_DELIVERY,
+                provider: dto.paymentMethod === "MOBILE_MONEY" ? "mobile_money_a_la_livraison" : "cash_on_delivery",
+                amount: info.montantPayeMaintenant,
+                confirmed: false,
+              };
+        })
+        .filter((p): p is NonNullable<typeof p> => p !== null);
+      if (paiementsACreer.length > 0) {
+        await tx.orderPayment.createMany({ data: paiementsACreer });
+      }
 
       // Paiement échelonné (26 nov. 2026) — un échéancier par (boutique,
       // article éligible marqué par l'acheteur), fait APRÈS la création des
@@ -507,8 +536,13 @@ export class OrdersService {
         // seulement `method` : jamais le détail interne de l'OrderPayment.
         // `dueDate` ajouté le 7 déc. 2026 (partenaires d'affaires) — pour
         // qu'un partenaire voie son échéance de règlement (PARTNER_CREDIT),
-        // toujours `null` pour les autres méthodes.
-        payments: { select: { method: true, dueDate: true } },
+        // toujours `null` pour les autres méthodes. `shopOrderId` ajouté le
+        // même jour (6ᵉ volet, multi-boutiques) — une commande peut
+        // désormais porter PLUSIEURS paiements (un par sous-commande,
+        // conditions propres à chacune) : le front doit pouvoir associer
+        // chaque paiement à SA sous-commande plutôt que de prendre le
+        // premier de la liste au hasard.
+        payments: { select: { method: true, dueDate: true, shopOrderId: true } },
         shopOrders: {
           include: {
             // Demande de facture proforma (7 déc. 2026) — `priceTiers` (prix
@@ -534,6 +568,21 @@ export class OrdersService {
                 product: { select: { name: true } },
                 tranches: { orderBy: { numero: "asc" } },
               },
+            },
+            // Document PROFORMA déjà émis OFFICIELLEMENT par la boutique
+            // (7 déc. 2026, 4ᵉ volet) — dès qu'il existe, le front propose le
+            // PDF officiel (lien public documents/public/:id/pdf, stable et
+            // signé par la boutique) plutôt que le PDF provisoire "non
+            // validé" (DocumentsService.renderProformaProvisoire). `take: 1`
+            // + tri décroissant : un seul document PROFORMA par sous-
+            // commande en pratique (voir envoyerProformaWhatsapp, qui n'en
+            // génère jamais deux pour la même demande), mais au cas où,
+            // seul le plus récent compte.
+            documents: {
+              where: { type: DocumentType.PROFORMA },
+              select: { id: true, createdAt: true },
+              orderBy: { createdAt: "desc" },
+              take: 1,
             },
           },
         },
@@ -561,6 +610,15 @@ export class OrdersService {
         // Livreur propre à la boutique (13 oct. 2026, remplace le réseau
         // plateforme pour les nouvelles affectations) — voir ShopDriver.
         shopDriver: { select: { id: true, fullName: true, phone: true } },
+        // Paiement de CETTE sous-commande (7 déc. 2026, multi-boutiques) —
+        // relation DIRECTE (ShopOrder.payments), jamais `order.payments` :
+        // une commande peut désormais mélanger plusieurs boutiques, chacune
+        // avec son propre OrderPayment, et `order.payments` sans filtre
+        // exposerait à CETTE boutique le détail du paiement d'une AUTRE
+        // boutique partageant la même commande — une vraie fuite entre
+        // boutiques. La relation directe reste automatiquement corrélée à
+        // CETTE sous-commande précise (jamais besoin d'un `where` explicite).
+        payments: { select: { method: true, confirmed: true, dueDate: true } },
         order: {
           select: {
             id: true,
@@ -574,10 +632,17 @@ export class OrdersService {
             deliveryAvenue: true,
             deliveryRepere: true,
             deliveryNote: true,
-            // Intention de paiement annoncée par l'acheteur (10 nov. 2026,
-            // point 4) — juste `method`/`confirmed`, jamais le détail de
-            // l'OrderPayment complet (provider/providerRef internes).
-            payments: { select: { method: true, confirmed: true } },
+            // Commentaire à la demande de proforma (7 déc. 2026, 4ᵉ volet) —
+            // voir Order.proformaComment.
+            proformaComment: true,
+            // Repli pour une commande antérieure au champ ShopOrder.payments
+            // ci-dessus (7 déc. 2026) : SON unique OrderPayment restait
+            // rattaché à l'Order entier (`shopOrderId: null`), jamais à une
+            // boutique précise — ce filtre statique (`null` littéral, pas
+            // une valeur à corréler) ne peut jamais renvoyer le paiement
+            // d'une autre boutique, par construction (seules les anciennes
+            // commandes À UNE SEULE boutique ont un paiement à `null` ici).
+            payments: { where: { shopOrderId: null }, select: { method: true, confirmed: true, dueDate: true } },
           },
         },
       },
@@ -607,7 +672,7 @@ export class OrdersService {
       where: { id: shopOrderId, shopId },
       include: {
         lines: true,
-        order: { include: { payments: { select: { method: true } } } },
+        order: { include: { payments: { select: { method: true, shopOrderId: true } } } },
         shop: { select: { name: true } },
         // Paiement échelonné (26 nov. 2026) — juste l'id suffit à
         // circuitSuivi (il ne compte que la présence d'au moins un
@@ -624,8 +689,19 @@ export class OrdersService {
           select: { id: true },
         })
       : null;
+    // Multi-boutiques (7 déc. 2026, 6ᵉ volet) — une commande peut désormais
+    // porter PLUSIEURS OrderPayment (un par sous-commande) : on ne prend
+    // jamais `payments[0]` au hasard, seulement CELUI de cette sous-commande
+    // précise (son `shopOrderId`), avec un repli sur un éventuel paiement
+    // encore rattaché à l'Order entier (`shopOrderId: null`) pour les
+    // commandes créées avant ce champ, qui n'avaient qu'un seul paiement
+    // pour toute la commande.
+    const paiementBoutique =
+      shopOrder.order.payments.find((p) => p.shopOrderId === shopOrderId) ??
+      shopOrder.order.payments.find((p) => p.shopOrderId === null) ??
+      null;
     const allowed =
-      circuitSuivi(shopOrder.order.payments[0]?.method, shopOrder.echelonnements.length > 0, !!partenariat)[
+      circuitSuivi(paiementBoutique?.method, shopOrder.echelonnements.length > 0, !!partenariat)[
         shopOrder.status
       ] ?? [];
     if (!allowed.includes(newStatus)) {
@@ -674,9 +750,18 @@ export class OrdersService {
     // circuit (10 nov. 2026, point 2), où cette étape porte justement la
     // confirmation réelle de l'argent perçu à la livraison.
     if (newStatus === OrderStatus.PAYMENT_CONFIRMED) {
+      // Multi-boutiques (7 déc. 2026, 6ᵉ volet) — ne confirme QUE le paiement
+      // de CETTE sous-commande (`shopOrderId` exact, ou repli `null` pour une
+      // commande antérieure à ce champ), jamais tous les OrderPayment de
+      // l'Order : une commande mélangeant plusieurs boutiques ne doit pas
+      // voir le paiement d'une boutique confirmer, par effet de bord, celui
+      // d'une autre boutique de la même commande.
       operations.push(
         this.prisma.orderPayment.updateMany({
-          where: { orderId: shopOrder.orderId },
+          where: {
+            orderId: shopOrder.orderId,
+            OR: [{ shopOrderId }, { shopOrderId: null }],
+          },
           data: { confirmed: true },
         }),
       );
@@ -1146,6 +1231,9 @@ export class OrdersService {
           // Order.paymentMethodIntent) — jamais un OrderPayment réel tant
           // que la proforma n'est pas confirmée.
           paymentMethodIntent: dto.paymentMethod ?? null,
+          // Commentaire à la demande (7 déc. 2026, 4ᵉ volet) — voir le
+          // commentaire sur Order.proformaComment.
+          proformaComment: dto.proformaComment ?? null,
           shopOrders: {
             create: [...byShop.entries()].map(([shopId, items]) => {
               const subtotal = items.reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
@@ -1355,6 +1443,7 @@ export class OrdersService {
           data: estAchatPartenaire
             ? {
                 orderId: shopOrder.orderId,
+                shopOrderId,
                 method: PaymentMethod.PARTNER_CREDIT,
                 provider: "partenaire_conditions_commerciales",
                 amount: montantPayeMaintenant,
@@ -1366,6 +1455,7 @@ export class OrdersService {
               }
             : {
                 orderId: shopOrder.orderId,
+                shopOrderId,
                 method:
                   shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
                     ? PaymentMethod.MOBILE_MONEY

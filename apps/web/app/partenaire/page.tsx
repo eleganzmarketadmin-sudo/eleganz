@@ -1,36 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { PartenaireShell } from "./PartenaireShell";
-import { api } from "../lib/api";
+import { usePartenaireProfil } from "./partner-profil-context";
 import { useLocale } from "../lib/i18n/LocaleContext";
 import styles from "./page.module.css";
-
-interface ProfilPartenaire {
-  companyName: string | null;
-  paymentTermsDays: number | null;
-  user: { fullName: string; email: string | null };
-  shop: { id: string; name: string; slug: string };
-}
 
 // Tableau de bord du portail partenaires (7 déc. 2026, 4ᵉ volet) — point
 // d'entrée après connexion, avec les 4 raccourcis vers les capacités
 // demandées : accéder aux produits, demander une proforma/commander,
 // confirmer une commande, et échanger par messages avec la boutique (voir
-// (gestion)/partenaires/page.tsx côté création du compte).
+// (gestion)/partenaires/page.tsx côté création du compte). Profil tiré du
+// contexte partagé (7 déc. 2026, 6ᵉ volet — multi-boutiques) — voir
+// PartenaireShell/partner-profil-context : reflète toujours la boutique
+// choisie dans le sélecteur quand le compte est partenaire de plusieurs.
 function TableauDeBordContent() {
   const { t } = useLocale();
-  const [profil, setProfil] = useState<ProfilPartenaire | null>(null);
-
-  useEffect(() => {
-    api
-      .get<ProfilPartenaire>("/partner-portal/me")
-      .then(setProfil)
-      .catch(() => {
-        // Non bloquant ici : PartenaireShell affiche déjà l'écran d'erreur
-        // approprié si /partner-portal/me échoue (404/403).
-      });
-  }, []);
+  const { profilActif: profil } = usePartenaireProfil();
 
   return (
     <div className={styles.cadre}>

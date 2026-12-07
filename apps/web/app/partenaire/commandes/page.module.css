@@ -63,3 +63,42 @@
   cursor: pointer;
   font-weight: 600;
 }
+
+/* Télécharger la proforma (7 déc. 2026, 4ᵉ volet) — bouton secondaire,
+   distinct de .bouton (confirmer, vert-paiement) et .boutonAlerte (annuler,
+   flamme) : couleur de repère du portail partenaire (bourgogne), même motif
+   que .boutonSecondaire de (gestion)/factures/page.module.css. */
+.boutonSecondaire {
+  border: 2px solid var(--color-bourgogne-texte);
+  color: var(--color-bourgogne-texte);
+  background: none;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* Barre de filtre "Mes commandes" (7 déc. 2026, 7ᵉ volet) — même motif de
+   bouton-onglet que (gestion)/factures/page.module.css, teinté bourgogne
+   pour l'onglet actif plutôt que --color-encre-fixe (couleur de repère du
+   portail partenaire). */
+.filtres {
+  display: flex;
+  gap: var(--espace-1);
+  flex-wrap: wrap;
+  margin-bottom: var(--espace-4);
+}
+
+.filtreBouton {
+  padding: var(--espace-2) var(--espace-3);
+  border: 2px solid var(--color-ink);
+  background: var(--color-surface);
+  cursor: pointer;
+  min-height: 40px;
+  font-weight: 500;
+}
+
+.filtreBoutonActif {
+  background: var(--color-bourgogne-texte);
+  border-color: var(--color-bourgogne-texte);
+  color: #fff;
+}

@@ -338,6 +338,125 @@ export class DocumentsService {
     return this.rendrerDocumentCharge(document, host);
   }
 
+  /**
+   * PDF provisoire d'une demande de facture proforma PAS ENCORE émise
+   * officiellement par la boutique (7 déc. 2026, 4ᵉ volet du prompt :
+   * "donner l'option de télécharger la proforma avec mention non validé par
+   * le vendeur en attendant l'envoi par le vendeur de la proforma signée")
+   * — généré à la demande du PARTENAIRE (acheteur) lui-même, directement
+   * depuis les données ACTUELLES de SA sous-commande, jamais depuis un
+   * CommercialDocument : aucun document n'est créé ni numéroté ici (voir
+   * nextNumber plus bas), seulement un aperçu marqué visiblement "NON
+   * VALIDÉ PAR LE VENDEUR", en attendant que la boutique envoie elle-même la
+   * version officielle (generateForShopOrder, voir
+   * (gestion)/commandes/page.tsx::envoyerProformaWhatsapp). Propriété
+   * vérifiée via `buyerId` — jamais accessible à un autre compte que celui
+   * qui a fait la demande, quel que soit le statut de la sous-commande.
+   */
+  async renderProformaProvisoire(shopOrderId: string, buyerId: string, host?: string) {
+    const shopOrder = await this.prisma.shopOrder.findFirst({
+      where: { id: shopOrderId, order: { buyerId } },
+      include: {
+        shop: {
+          select: {
+            name: true,
+            invoiceAddress: true,
+            invoicePhone: true,
+            invoiceLogoUrl: true,
+            invoiceHeaderNote: true,
+            invoiceFooterNote: true,
+            normalisationAutoDeclaree: true,
+            fiscalLegalName: true,
+            fiscalLegalForm: true,
+            fiscalIdNumber: true,
+            fiscalAddress: true,
+            fiscalJurisdiction: true,
+            fiscalRegime: true,
+            fiscalVatRegistered: true,
+            fiscalRccm: true,
+            fiscalVatRate: true,
+          },
+        },
+        lines: { include: { variant: { include: { product: true } } } },
+        order: {
+          select: {
+            currency: true,
+            buyer: { select: { fullName: true } },
+            buyerWhatsapp: true,
+            buyerPhone: true,
+            proformaComment: true,
+          },
+        },
+      },
+    });
+    if (!shopOrder) {
+      throw new NotFoundException("Demande de facture proforma introuvable pour ce compte.");
+    }
+
+    // Lien public non pertinent ici (aucun CommercialDocument réel, donc
+    // aucun jeton d'accès stable à encoder) — jamais de QR code sur un
+    // aperçu provisoire, contrairement à un document officiel.
+    const [logo, parametresPlateforme] = await Promise.all([
+      this.recupererImageDistante(shopOrder.shop.invoiceLogoUrl),
+      this.adminSettings.get(),
+    ]);
+
+    const shop = shopOrder.shop;
+    const possedeFiscal = Boolean(
+      shop.fiscalLegalName ||
+        shop.fiscalLegalForm ||
+        shop.fiscalIdNumber ||
+        shop.fiscalRccm ||
+        shop.fiscalAddress ||
+        shop.fiscalJurisdiction ||
+        shop.fiscalRegime ||
+        (shop.fiscalVatRegistered && shop.fiscalVatRate != null),
+    );
+
+    return renderDocumentPdf({
+      shopName: shop.name,
+      documentTypeLabel: LABELS_TYPE[DocumentType.PROFORMA],
+      number: `PRO-PROVISOIRE-${shopOrder.id.slice(0, 8).toUpperCase()}`,
+      createdAt: shopOrder.createdAt,
+      currency: shopOrder.order.currency,
+      lines: shopOrder.lines.map((l) => ({
+        label: [l.variant.product.name, l.variant.size, l.variant.color].filter(Boolean).join(" — "),
+        quantity: l.quantity,
+        unitPrice: Number(l.unitPrice),
+      })),
+      noteReglement: shopOrder.order.proformaComment
+        ? `Commentaire du demandeur : ${shopOrder.order.proformaComment}`
+        : "Paiement à la livraison (espèces ou mobile money) — commande Marketplace.",
+      totalAmount: Number(shopOrder.subtotal),
+      isFiscallyHomologated: false,
+      customerName: shopOrder.order.buyer.fullName ?? null,
+      customerPhone: shopOrder.order.buyerWhatsapp ?? shopOrder.order.buyerPhone ?? null,
+      shopAddress: shop.invoiceAddress,
+      shopPhone: shop.invoicePhone,
+      shopLogo: logo,
+      shopHeaderNote: shop.invoiceHeaderNote,
+      shopFooterNote: shop.invoiceFooterNote,
+      platformWebsite: parametresPlateforme.website,
+      platformSupportEmail: parametresPlateforme.supportEmail,
+      platformSupportPhone: parametresPlateforme.supportPhone,
+      normalisationAutoDeclaree: shop.normalisationAutoDeclaree,
+      identiteFiscale: possedeFiscal
+        ? {
+            fiscalLegalName: shop.fiscalLegalName,
+            fiscalLegalForm: shop.fiscalLegalForm,
+            fiscalIdNumber: shop.fiscalIdNumber,
+            fiscalRccm: shop.fiscalRccm,
+            fiscalAddress: shop.fiscalAddress,
+            fiscalJurisdiction: shop.fiscalJurisdiction,
+            fiscalRegime: shop.fiscalRegime,
+            fiscalVatRegistered: shop.fiscalVatRegistered,
+            fiscalVatRate: shop.fiscalVatRate ? Number(shop.fiscalVatRate) : null,
+          }
+        : null,
+      watermarkText: "⚠ PROVISOIRE — NON VALIDÉ PAR LE VENDEUR",
+    });
+  }
+
   private async rendrerDocumentCharge(document: DocumentAvecRelationsPourPdf, host?: string) {
     // Lien public de vérification (19 nov. 2026) — construit depuis l'en-
     // tête Host de la requête qui a demandé ce PDF plutôt qu'une URL

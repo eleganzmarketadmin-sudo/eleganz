@@ -93,4 +93,17 @@ export class CreateOrderDto {
   @IsOptional()
   @IsIn(["CASH", "MOBILE_MONEY"])
   paymentMethod?: "CASH" | "MOBILE_MONEY";
+
+  // Commentaire à une demande de facture proforma (7 déc. 2026, 4ᵉ volet du
+  // prompt : "ajouter une option commentaire à la demande de proforma") —
+  // distinct de deliveryNote ci-dessus (qui reste une note de livraison
+  // générale, déjà utilisée par toute commande, pas seulement les
+  // proforma) : un mot pour la boutique sur CETTE demande précise
+  // (conditions souhaitées, référence interne du partenaire...). Lu
+  // UNIQUEMENT par OrdersService.createProformaRequest — createOrder
+  // l'ignore silencieusement s'il est envoyé par erreur sur un achat direct.
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  proformaComment?: string;
 }

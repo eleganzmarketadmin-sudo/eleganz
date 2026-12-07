@@ -128,6 +128,17 @@ export interface DonneesDocumentPdf {
    */
   barcode?: Buffer | null;
   qrCode?: Buffer | null;
+  /**
+   * Mention "non validé par le vendeur" (7 déc. 2026, 4ᵉ volet du prompt —
+   * "donner l'option de télécharger la proforma avec mention non validé par
+   * le vendeur en attendant l'envoi par le vendeur de la proforma signée") —
+   * utilisée UNIQUEMENT pour le PDF provisoire généré à la demande de
+   * l'acheteur avant que la boutique n'ait elle-même émis le document
+   * officiel (CommercialDocument), jamais pour un document réellement émis
+   * — voir OrdersService.renderProformaProvisoire. `null`/absent partout
+   * ailleurs : n'affecte aucun autre document existant.
+   */
+  watermarkText?: string | null;
 }
 
 const LARGEUR_TICKET = 226; // ~80mm, format imprimante de caisse courant (prompt §6)
@@ -181,6 +192,13 @@ export function renderDocumentPdf(donnees: DonneesDocumentPdf): PDFKit.PDFDocume
 
   doc.font("Helvetica-Bold").fontSize(12).text(donnees.shopName, { align: "center" });
   doc.font("Helvetica").fontSize(9).text(donnees.documentTypeLabel, { align: "center" });
+  // Mention "non validé" (7 déc. 2026) — tout en haut, impossible à manquer,
+  // avant même l'identité de la boutique qui suit en-dessous.
+  if (donnees.watermarkText) {
+    doc.moveDown(0.15);
+    doc.font("Helvetica-Bold").fontSize(8.5).fillColor("#b3261e").text(donnees.watermarkText, { align: "center" });
+    doc.fillColor("#000").font("Helvetica");
+  }
   if (donnees.shopHeaderNote) {
     doc.font("Helvetica-Oblique").fontSize(7.5).text(donnees.shopHeaderNote, { align: "center" });
     doc.font("Helvetica");
@@ -312,6 +330,12 @@ export function renderDocumentPdf(donnees: DonneesDocumentPdf): PDFKit.PDFDocume
   } else if (donnees.noteReglement) {
     doc.moveDown(0.4);
     doc.font("Helvetica").fontSize(8).text(donnees.noteReglement, { align: "center" });
+  }
+
+  if (donnees.watermarkText) {
+    doc.moveDown(0.4);
+    doc.font("Helvetica-Bold").fontSize(8).fillColor("#b3261e").text(donnees.watermarkText, { align: "center" });
+    doc.fillColor("#000").font("Helvetica");
   }
 
   if (donnees.shopFooterNote) {

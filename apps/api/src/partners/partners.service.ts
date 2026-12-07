@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import * as bcrypt from "bcryptjs";
 import * as crypto from "crypto";
 import { UserRole } from "@eleganz/database";
@@ -61,21 +61,43 @@ export class PartnersService {
    * `dto.phone` ci-dessous n'écrit que la coordonnée commerciale propre à
    * CETTE relation boutique-partenaire (ShopPartner.phone), jamais
    * User.phone. Tout autre rôle existant (déjà propriétaire/staff d'une
-   * boutique, livreur, institution, déjà partenaire d'une autre boutique,
-   * admin) garde un accès qu'on ne peut pas silencieusement remplacer : la
-   * création reste refusée, avec un message qui nomme la raison exacte
-   * plutôt que le message générique d'avant.
+   * boutique, livreur, institution, admin) garde un accès qu'on ne peut pas
+   * silencieusement remplacer : la création reste refusée, avec un message
+   * qui nomme la raison exacte plutôt que le message générique d'avant.
+   *
+   * Partenaire multi-boutiques (7 déc. 2026, 6ᵉ volet, complément du même
+   * jour qui lève la règle "un compte partenaire par boutique") : un compte
+   * DÉJÀ SHOP_PARTNER d'une AUTRE boutique n'est plus refusé — une nouvelle
+   * fiche ShopPartner est simplement ajoutée pour CETTE boutique (son rôle
+   * est déjà SHOP_PARTNER, rien à changer dessus). Seul le cas où ce même
+   * compte est déjà partenaire de CETTE boutique précise reste un refus
+   * (ShopPartner.@@unique([shopId, userId])) — on ne duplique jamais une
+   * relation déjà existante.
    */
   async create(shopId: string, dto: CreateShopPartnerDto) {
     const existant = await this.prisma.user.findFirst({ where: { email: dto.email } });
 
     if (existant) {
-      if (existant.role !== UserRole.BUYER) {
+      if (existant.role !== UserRole.BUYER && existant.role !== UserRole.SHOP_PARTNER) {
         throw new ConflictException(this.messageRefusPromotion(existant.role));
       }
 
+      if (existant.role === UserRole.SHOP_PARTNER) {
+        const dejaPartenaireIci = await this.prisma.shopPartner.findFirst({
+          where: { shopId, userId: existant.id },
+          select: { id: true },
+        });
+        if (dejaPartenaireIci) {
+          throw new ConflictException(
+            "Ce compte est déjà partenaire d'affaires de cette boutique — modifiez sa fiche existante plutôt que d'en créer une nouvelle.",
+          );
+        }
+      }
+
       const partenaire = await this.prisma.$transaction(async (tx) => {
-        await tx.user.update({ where: { id: existant.id }, data: { role: UserRole.SHOP_PARTNER } });
+        if (existant.role === UserRole.BUYER) {
+          await tx.user.update({ where: { id: existant.id }, data: { role: UserRole.SHOP_PARTNER } });
+        }
         return tx.shopPartner.create({
           data: {
             shopId,
@@ -128,10 +150,10 @@ export class PartnersService {
   /**
    * Message de refus de promotion, par rôle existant — nomme la raison
    * exacte plutôt que le message générique d'avant ce correctif (7 déc.
-   * 2026). SHOP_PARTNER est un cas à part : `ShopPartner.userId` étant
-   * `@unique` (décision verrouillée "un compte partenaire par boutique"),
-   * ce rôle signifie toujours que le compte est déjà partenaire d'une autre
-   * boutique (jamais celle-ci, sinon `update()` aurait été utilisé).
+   * 2026). N'est plus jamais appelée pour SHOP_PARTNER depuis le 6ᵉ volet du
+   * même jour (un compte déjà partenaire d'une autre boutique est désormais
+   * accepté — voir create() ci-dessus, qui gère ce cas séparément avec son
+   * propre message, spécifique à "déjà partenaire de CETTE boutique").
    */
   private messageRefusPromotion(role: UserRole): string {
     switch (role) {
@@ -142,8 +164,6 @@ export class PartnersService {
         return "Un compte ELEGANZ existe déjà avec cet email, en tant que livreur — impossible de le promouvoir partenaire sans lui faire perdre cet accès. Contactez le support ELEGANZ pour étudier ce cas.";
       case UserRole.INSTITUTION_STAFF:
         return "Un compte ELEGANZ existe déjà avec cet email, en tant que membre d'une institution financière partenaire — impossible de le promouvoir partenaire sans lui faire perdre cet accès. Contactez le support ELEGANZ pour étudier ce cas.";
-      case UserRole.SHOP_PARTNER:
-        return "Un compte ELEGANZ existe déjà avec cet email, déjà partenaire d'affaires d'une autre boutique — un même compte ne peut être partenaire que d'une seule boutique à la fois. Contactez le support ELEGANZ pour étudier ce cas.";
       default:
         return "Un compte ELEGANZ existe déjà avec cet email, avec un rôle qui ne peut pas être promu automatiquement en partenaire. Contactez le support ELEGANZ pour étudier ce cas.";
     }
@@ -175,25 +195,30 @@ export class PartnersService {
   }
 
   /**
-   * Profil du partenaire connecté, pour le portail partenaire (GET
-   * /partner-portal/me) — résout "ma boutique" depuis le compte connecté,
-   * jamais depuis un paramètre d'URL (même principe que
-   * InstitutionPortalService.monProfil).
+   * Profils du partenaire connecté, pour le portail partenaire (GET
+   * /partner-portal/me) — un compte peut désormais être partenaire de
+   * PLUSIEURS boutiques à la fois (7 déc. 2026, 6ᵉ volet), donc ce n'est
+   * plus un profil unique mais la LISTE de toutes ses relations partenaire,
+   * résolue depuis le compte connecté, jamais depuis un paramètre d'URL
+   * (même principe que InstitutionPortalService.monProfil). Inclut aussi les
+   * relations suspendues (`active: false`) plutôt que de les filtrer ici :
+   * le front doit pouvoir afficher "accès suspendu" boutique par boutique
+   * dans son sélecteur, jamais les faire disparaître silencieusement (une
+   * personne partenaire de 2 boutiques et suspendue d'une seule doit encore
+   * pouvoir travailler avec l'autre).
    */
-  async monProfil(userId: string) {
-    const partenaire = await this.prisma.shopPartner.findUnique({
+  async mesProfils(userId: string) {
+    const profils = await this.prisma.shopPartner.findMany({
       where: { userId },
       select: {
         ...SELECTION_PARTENAIRE,
         shop: { select: { id: true, name: true, slug: true } },
       },
+      orderBy: { createdAt: "asc" },
     });
-    if (!partenaire) {
+    if (profils.length === 0) {
       throw new NotFoundException("Aucun profil partenaire d'affaires pour ce compte.");
     }
-    if (!partenaire.active) {
-      throw new ForbiddenException("Votre accès partenaire a été suspendu par la boutique.");
-    }
-    return partenaire;
+    return profils;
   }
 }

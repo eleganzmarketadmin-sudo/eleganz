@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../lib/auth";
-import { api, getToken } from "../lib/api";
+import { getToken } from "../lib/api";
+import { useCart } from "../lib/cart-context";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { CurrencySwitcher } from "../components/CurrencySwitcher";
 import { LogoMark, BandeMarque } from "../components/Logo";
@@ -16,16 +17,10 @@ import { useLocale } from "../lib/i18n/LocaleContext";
 import { LanguageSwitcher } from "../lib/i18n/LanguageSwitcher";
 import { useScrollNavActifEnVue } from "../lib/useScrollNavActif";
 import { useVoletRepliable } from "../lib/useVoletRepliable";
+import { PartenaireProfilProvider, usePartenaireProfil, type ProfilPartenaire } from "./partner-profil-context";
 import styles from "./PartenaireShell.module.css";
 
-export interface ProfilPartenaire {
-  id: string;
-  companyName: string | null;
-  active: boolean;
-  paymentTermsDays: number | null;
-  user: { id: string; fullName: string; email: string | null };
-  shop: { id: string; name: string; slug: string };
-}
+export type { ProfilPartenaire };
 
 /**
  * Coquille du portail partenaires d'affaires (7 déc. 2026, 4ᵉ volet —
@@ -34,35 +29,48 @@ export interface ProfilPartenaire {
  * "sur invitation", même mécanique) mais bien plus simple : pas de menu
  * d'écrans à filtrer (un partenaire a toujours les 4 mêmes onglets, aucune
  * notion d'équipe/rôle ici), pas d'états PENDING/REJECTED (un ShopPartner
- * existe toujours actif ou suspendu, voir PartnersService.monProfil — 404
- * et 403 sont gérés directement ci-dessous plutôt que par un statut).
+ * existe toujours actif ou suspendu).
  *
- * Pas de garde de rôle dédiée côté front : si le compte connecté n'a pas de
- * profil partenaire, GET /partner-portal/me renvoie 404 (aucun profil) ou
- * 403 (suspendu) et l'écran l'affiche tel quel plutôt que de deviner — la
- * vraie barrière reste PartnerMembershipGuard/PartnersService côté API.
+ * Pas de garde de rôle dédiée côté front : si le compte connecté n'a aucun
+ * profil partenaire nulle part, GET /partner-portal/me renvoie 404 et
+ * l'écran l'affiche tel quel plutôt que de deviner — la vraie barrière reste
+ * PartnersService côté API.
+ *
+ * Multi-boutiques (7 déc. 2026, 6ᵉ volet) — un compte peut désormais être
+ * partenaire de PLUSIEURS boutiques à la fois (voir
+ * PartenaireProfilProvider/usePartenaireProfil dans ./partner-profil-context,
+ * posé ici une seule fois pour toute la sous-arborescence /partenaire/*).
  */
 export function PartenaireShell({ children }: { children: React.ReactNode }) {
+  return (
+    <PartenaireProfilProvider>
+      <PartenaireShellInterne>{children}</PartenaireShellInterne>
+    </PartenaireProfilProvider>
+  );
+}
+
+function PartenaireShellInterne({ children }: { children: React.ReactNode }) {
   const { user, loading, logout } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useLocale();
   const navRef = useRef<HTMLElement>(null);
   useScrollNavActifEnVue(navRef, pathname ?? "");
+  // Badge "nombre d'articles" sur Panier (7 déc. 2026, 5ᵉ volet — "doit
+  // mentionner le nombre d'article au dessus de ce menu comme dans le
+  // panier d'achat conventionnel") — même motif que MarketplaceHeader.tsx
+  // (lignes.length, pas la somme des quantités : voir son commentaire daté
+  // du 10 nov. 2026). Le panier reste un seul panier global, partagé par
+  // toutes les boutiques partenaires du compte (cart-context.tsx est déjà
+  // agnostique de la boutique) — aucun lien avec le sélecteur de boutique
+  // ci-dessous.
+  const { lignes } = useCart();
+  const nombreArticles = lignes.length;
 
   const nav = useVoletRepliable(pathname);
   const options = useVoletRepliable(pathname);
 
-  const [profil, setProfil] = useState<ProfilPartenaire | null>(null);
-  const [erreurProfil, setErreurProfil] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    api
-      .get<ProfilPartenaire>("/partner-portal/me")
-      .then(setProfil)
-      .catch((err) => setErreurProfil(err instanceof Error ? err.message : null));
-  }, [user]);
+  const { profils, profilActif, error: erreurProfil, setProfilActifId } = usePartenaireProfil();
 
   // Voir le commentaire détaillé dans AdminShell.tsx (13 nov. 2026) : on
   // revérifie le jeton stocké avant de rediriger, pour ne pas renvoyer à
@@ -112,6 +120,30 @@ export function PartenaireShell({ children }: { children: React.ReactNode }) {
             </button>
             <div id="partenaire-options" className={`${styles.enteteActions} ${options.ouvert ? styles.enteteActionsOuvert : ""}`}>
               <AccueilLien etiquette />
+              {/* Sélecteur de boutique partenaire (7 déc. 2026, 6ᵉ volet —
+                  multi-boutiques) — même motif que GestionShell.tsx (sélecteur
+                  de boutique pour un membre staff de plusieurs boutiques) :
+                  masqué tant qu'il n'y a qu'une seule boutique, pour ne rien
+                  changer à l'écran du partenaire "classique" (une seule
+                  boutique, cas très largement majoritaire). */}
+              {profils.length > 1 && (
+                <div className={styles.ligneChamp}>
+                  <span className={styles.etiquetteChamp}>{t("pshell_boutique")}</span>
+                  <select
+                    aria-label={t("pshell_boutique")}
+                    value={profilActif?.shop.id ?? ""}
+                    onChange={(e) => setProfilActifId(e.target.value)}
+                    className={styles.selectPleine}
+                  >
+                    {profils.map((p) => (
+                      <option key={p.shop.id} value={p.shop.id}>
+                        {p.shop.name}
+                        {!p.active ? ` (${t("pshell_statutSuspenduCourt")})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className={styles.separateurOptions} />
               <div className={styles.groupePreferences}>
                 <span className={styles.titreSection}>{t("gshell_preferences")}</span>
@@ -170,6 +202,9 @@ export function PartenaireShell({ children }: { children: React.ReactNode }) {
                 onClick={() => nav.setOuvert(false)}
               >
                 <span aria-hidden="true">{lien.icone}</span> {lien.label}
+                {lien.href === "/partenaire/panier" && nombreArticles > 0 && (
+                  <span className={styles.compteur}>{nombreArticles}</span>
+                )}
               </Link>
             );
           })}
@@ -177,9 +212,9 @@ export function PartenaireShell({ children }: { children: React.ReactNode }) {
       </div>
       <main className={styles.contenu} key={pathname}>
         <div className="entree-page">
-          {!erreurProfil && profil && (
+          {!erreurProfil && profilActif && (
             <p style={{ fontSize: "0.8125rem", color: "var(--color-texte-muted)", marginBottom: "var(--espace-3)" }}>
-              {t("pshell_partenaireDe")} {profil.shop.name}
+              {t("pshell_partenaireDe")} {profilActif.shop.name}
             </p>
           )}
           {erreurProfil ? (
@@ -187,10 +222,14 @@ export function PartenaireShell({ children }: { children: React.ReactNode }) {
               <h2>{t("pshell_statutIndisponibleTitre")}</h2>
               <p>{erreurProfil}</p>
             </div>
-          ) : profil && !profil.active ? (
+          ) : profilActif && !profilActif.active ? (
             <div className={styles.ecranStatut}>
               <h2>{t("pshell_statutSuspenduTitre")}</h2>
-              <p>{t("pshell_statutSuspenduTexte").replace("{{boutique}}", profil.shop.name)}</p>
+              <p>{t("pshell_statutSuspenduTexte").replace("{{boutique}}", profilActif.shop.name)}</p>
+              {/* Autres boutiques partenaires encore actives (6ᵉ volet) — un
+                  partenariat suspendu ne bloque QUE cette boutique, le
+                  sélecteur ci-dessus reste disponible pour basculer. */}
+              {profils.some((p) => p.active) && <p>{t("pshell_statutSuspenduAutresBoutiques")}</p>}
             </div>
           ) : (
             children

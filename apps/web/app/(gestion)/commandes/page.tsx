@@ -57,6 +57,12 @@ interface EchelonnementAchat {
   tranches: EchelonnementTranche[];
 }
 
+interface Paiement {
+  method: string;
+  confirmed: boolean;
+  dueDate?: string | null;
+}
+
 interface ShopOrder {
   id: string;
   status: string;
@@ -67,6 +73,13 @@ interface ShopOrder {
   // Paiement échelonné (26 nov. 2026) — voir le commentaire sur
   // OrdersService.listForShop/marquerTranchePayee.
   echelonnements: EchelonnementAchat[];
+  // Paiement de CETTE sous-commande (7 déc. 2026, multi-boutiques) —
+  // relation directe, jamais `order.payments` (voir OrdersService.
+  // listForShop : `order.payments` mélangerait le paiement d'une AUTRE
+  // boutique si la commande en couvre plusieurs). Utiliser paiementDe(so)
+  // ci-dessous plutôt que ce champ directement, pour le repli sur les
+  // commandes antérieures à ce champ.
+  payments?: Paiement[];
   order: {
     id: string;
     createdAt: string;
@@ -78,11 +91,20 @@ interface ShopOrder {
     deliveryAvenue?: string | null;
     deliveryRepere?: string | null;
     deliveryNote?: string | null;
-    // Intention de paiement annoncée par l'acheteur (10 nov. 2026, point 4) —
-    // juste informatif (voir OrdersService.createOrder), pour que la
-    // boutique sache à quoi s'attendre à la remise de la commande.
-    payments?: { method: string; confirmed: boolean }[];
+    // Commentaire à la demande de proforma (7 déc. 2026, 4ᵉ volet) — voir
+    // Order.proformaComment.
+    proformaComment?: string | null;
+    // Repli pour une commande antérieure au champ ShopOrder.payments
+    // ci-dessus — voir OrdersService.listForShop.
+    payments?: Paiement[];
   };
+}
+
+/** Le paiement de CETTE sous-commande précise — voir le commentaire sur
+ * ShopOrder.payments ci-dessus : jamais `so.order.payments[0]` directement,
+ * qui ne reste rempli que pour une commande antérieure au 7 déc. 2026. */
+function paiementDe(so: ShopOrder): Paiement | undefined {
+  return so.payments?.[0] ?? so.order.payments?.[0];
 }
 
 // Statuts où la commande n'est pas encore partie en livraison (4 déc. 2026)
@@ -160,7 +182,7 @@ const TRANSITIONS_STAFF_PAIEMENT_LIVRAISON: Record<string, { cible: string; cle:
  * (orders.service.ts), jamais recalculée indépendamment. */
 function transitionsPour(so: ShopOrder): { cible: string; cle: string; annulation?: boolean }[] {
   const circuit =
-    so.order.payments?.[0]?.method === "CASH_ON_DELIVERY" || so.echelonnements.length > 0
+    paiementDe(so)?.method === "CASH_ON_DELIVERY" || so.echelonnements.length > 0
       ? TRANSITIONS_STAFF_PAIEMENT_LIVRAISON
       : TRANSITIONS_STAFF;
   return circuit[so.status] ?? [];
@@ -239,6 +261,26 @@ function CommandesContent() {
   // numéro, acheteur, date, montant, statut. Plusieurs commandes peuvent
   // être dépliées à la fois (pas un accordéon à un seul volet).
   const [commandesOuvertes, setCommandesOuvertes] = useState<Set<string>>(new Set());
+
+  // Filtres Marketplace / Partenaires / Demandes de proforma (7 déc. 2026,
+  // 1ᵉʳ volet) — une commande "partenaire" se reconnaît à son paiement
+  // PARTNER_CREDIT (voir paiementDe ci-dessus) : fiable même pour une
+  // commande antérieure au multi-boutiques (6ᵉ volet), qui a toujours un
+  // paiement PARTNER_CREDIT unique côté Order. "Demandes de proforma" est un
+  // STATUT (PROFORMA_REQUESTED), orthogonal à marketplace/partenaire — une
+  // demande de proforma reste classée "proforma" même si elle émane d'un
+  // partenaire, le filtre proforma ayant priorité pour que la boutique voie
+  // toutes ses demandes en attente d'un coup d'œil, peu importe l'acheteur.
+  const [filtre, setFiltre] = useState<"TOUTES" | "MARKETPLACE" | "PARTENAIRES" | "PROFORMA">("TOUTES");
+
+  function correspondAuFiltre(so: ShopOrder): boolean {
+    if (filtre === "TOUTES") return true;
+    if (filtre === "PROFORMA") return so.status === "PROFORMA_REQUESTED";
+    const estPartenaire = paiementDe(so)?.method === "PARTNER_CREDIT";
+    return filtre === "PARTENAIRES" ? estPartenaire : !estPartenaire;
+  }
+
+  const commandesAffichees = commandes.filter(correspondAuFiltre);
 
   function basculerCommande(id: string) {
     setCommandesOuvertes((prev) => {
@@ -418,6 +460,32 @@ function CommandesContent() {
   }
 
   /**
+   * Ouvrir/télécharger directement le PDF de la proforma (7 déc. 2026, 2ᵉ
+   * volet) — à côté du bouton "Envoyer par WhatsApp" existant, pour la
+   * boutique qui veut consulter ou imprimer la facture proforma sans passer
+   * par WhatsApp (ex. la remettre en main propre, l'envoyer par un autre
+   * canal). Même route/génération que envoyerProformaWhatsapp (type
+   * PROFORMA, respecte le réglage "inclure la signature"), mais ouvre le PDF
+   * directement au lieu de composer un message WhatsApp — même motif que
+   * imprimerBonLivraison ci-dessus.
+   */
+  async function telechargerProforma(shopOrderId: string) {
+    setEnCours(shopOrderId);
+    setErreur(null);
+    try {
+      const document = await api.post<{ id: string }>(
+        `/shops/${currentShop!.id}/documents/shop-order/${shopOrderId}`,
+        { type: "PROFORMA", inclureSignature },
+      );
+      await ouvrirDocumentPdf(`/shops/${currentShop!.id}/documents/${document.id}/pdf`);
+    } catch (err) {
+      setErreur(err instanceof ApiError ? err.message : t("gcmd_generationDocumentImpossible"));
+    } finally {
+      setEnCours(null);
+    }
+  }
+
+  /**
    * Partage la facture par WhatsApp (12 nov. 2026, demande : "donner la
    * possibilité à la boutique de partager la facture après paiement
    * effectif via whatsapp automatiquement au numéro whatsapp renseigné par
@@ -525,14 +593,35 @@ function CommandesContent() {
           </button>
         </div>
       </div>
+      <div className={styles.filtres} style={{ marginBottom: "var(--espace-4)" }}>
+        {(["TOUTES", "MARKETPLACE", "PARTENAIRES", "PROFORMA"] as const).map((f) => (
+          <button
+            key={f}
+            className={`${styles.filtreBouton} ${filtre === f ? styles.filtreBoutonActif : ""}`}
+            onClick={() => setFiltre(f)}
+          >
+            {t(
+              f === "TOUTES"
+                ? "gcmd_filtreToutes"
+                : f === "MARKETPLACE"
+                  ? "gcmd_filtreMarketplace"
+                  : f === "PARTENAIRES"
+                    ? "gcmd_filtrePartenaires"
+                    : "gcmd_filtreProforma",
+            )}
+          </button>
+        ))}
+      </div>
       {erreur && <div className={styles.erreur}>{erreur}</div>}
 
       {chargement ? (
         <p>{t("commun_chargement")}</p>
       ) : commandes.length === 0 ? (
         <p className={styles.messageVide}>{t("gcmd_aucuneCommande")}</p>
+      ) : commandesAffichees.length === 0 ? (
+        <p className={styles.messageVide}>{t("commun_aucuneCommandeFiltre")}</p>
       ) : (
-        commandes.map((so) => {
+        commandesAffichees.map((so) => {
           const estOuverte = commandesOuvertes.has(so.id);
           return (
           <div className={styles.commande} key={so.id}>
@@ -577,7 +666,8 @@ function CommandesContent() {
               so.order.deliveryAvenue ||
               so.order.deliveryRepere ||
               so.order.deliveryNote ||
-              so.order.payments?.[0]) && (
+              so.order.proformaComment ||
+              paiementDe(so)) && (
               <div className={styles.contact}>
                 <div className={styles.contactLigne}>
                   <strong>{so.order.buyer?.fullName ?? t("gcmd_acheteurFallback")}</strong>
@@ -607,12 +697,26 @@ function CommandesContent() {
                     {t("gcmd_notePrefix")} {so.order.deliveryNote}
                   </div>
                 )}
-                {so.order.payments?.[0] && (
+                {/* Commentaire à la demande de proforma (7 déc. 2026, 4ᵉ
+                    volet) — seulement pertinent tant que la demande n'est pas
+                    encore devenue une vraie commande (voir Order.
+                    proformaComment : jamais effacé après confirmation, donc
+                    on le cache une fois la commande réelle en cours, pour ne
+                    pas laisser un commentaire d'origine se faire passer pour
+                    une instruction toujours active). */}
+                {so.status === "PROFORMA_REQUESTED" && so.order.proformaComment && (
+                  <div className={styles.contactAdresse}>
+                    {t("gcmd_commentaireProformaPrefix")} {so.order.proformaComment}
+                  </div>
+                )}
+                {paiementDe(so) && (
                   <div className={styles.contactAdresse}>
                     {t("gcmd_paiementPrefix")}{" "}
-                    {so.order.payments[0].method === "MOBILE_MONEY"
-                      ? t("cmd_modePaiementMobileMoney")
-                      : t("cmd_modePaiementCash")}
+                    {paiementDe(so)!.method === "PARTNER_CREDIT"
+                      ? t("gcmd_modePaiementPartenaire")
+                      : paiementDe(so)!.method === "MOBILE_MONEY"
+                        ? t("cmd_modePaiementMobileMoney")
+                        : t("cmd_modePaiementCash")}
                   </div>
                 )}
               </div>
@@ -801,6 +905,15 @@ function CommandesContent() {
                   onClick={() => envoyerProformaWhatsapp(so)}
                 >
                   {t("gcmd_envoyerProformaWhatsapp")}
+                </button>
+              )}
+              {so.status === "PROFORMA_REQUESTED" && (
+                <button
+                  className={styles.boutonAction}
+                  disabled={enCours === so.id}
+                  onClick={() => telechargerProforma(so.id)}
+                >
+                  {t("gcmd_telechargerProforma")}
                 </button>
               )}
               {HUMEUR_PAR_STATUT[so.status] === "paye" && (so.order.buyerWhatsapp || so.order.buyerPhone) && (

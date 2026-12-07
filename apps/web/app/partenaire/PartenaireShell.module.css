@@ -138,6 +138,24 @@
   background: var(--color-ink);
 }
 
+/* Badge "nombre d'articles" sur Panier (7 déc. 2026, 5ᵉ volet) — même motif
+   que MarketplaceHeader.module.css .compteur, teinté bourgogne (couleur de
+   repère du portail partenaire) plutôt que magenta. */
+.compteur {
+  background: var(--color-bourgogne-sur-fonce);
+  color: #fff;
+  font-size: 0.75rem;
+  padding: 1px 6px;
+  margin-left: var(--espace-1);
+}
+
+/* Sélecteur de boutique partenaire (7 déc. 2026, 6ᵉ volet) — même classe que
+   GestionShell.module.css .selectPleine. */
+.selectPleine {
+  padding: var(--espace-2);
+  min-height: 40px;
+}
+
 .contenu {
   flex: 1;
   width: 100%;

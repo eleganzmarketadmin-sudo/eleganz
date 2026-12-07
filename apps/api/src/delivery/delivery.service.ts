@@ -398,7 +398,7 @@ export class DeliveryService {
   private async assertAssignedDriver(shopOrderId: string, userId: string) {
     const shopOrder = await this.prisma.shopOrder.findUniqueOrThrow({
       where: { id: shopOrderId },
-      include: { driver: true, order: { include: { payments: { select: { method: true } } } } },
+      include: { driver: true, order: { include: { payments: { select: { method: true, shopOrderId: true } } } } },
     });
     if (!shopOrder.driver || shopOrder.driver.userId !== userId) {
       throw new ForbiddenException("Cette livraison ne vous est pas assignée.");
@@ -447,7 +447,17 @@ export class DeliveryService {
     // PAYMENT_CONFIRMED (ALLOWED_TRANSITIONS_PAIEMENT_LIVRAISON) dans le même
     // geste plutôt que d'exiger une étape séparée que ce flux livreur n'a
     // jamais eu d'écran pour déclencher.
-    if (shopOrder.order.payments[0]?.method === PaymentMethod.CASH_ON_DELIVERY && shopOrder.status === OrderStatus.IN_TRANSIT) {
+    // Multi-boutiques (7 déc. 2026, 6ᵉ volet) — une commande peut porter
+    // plusieurs OrderPayment (un par sous-commande) depuis qu'un acheteur
+    // peut être partenaire de plusieurs boutiques à la fois ; on ne prend
+    // jamais `payments[0]` au hasard, seulement celui de CETTE sous-commande
+    // (repli sur un paiement encore rattaché à l'Order entier pour les
+    // commandes antérieures à ce champ).
+    const paiementBoutique =
+      shopOrder.order.payments.find((p) => p.shopOrderId === shopOrderId) ??
+      shopOrder.order.payments.find((p) => p.shopOrderId === null) ??
+      null;
+    if (paiementBoutique?.method === PaymentMethod.CASH_ON_DELIVERY && shopOrder.status === OrderStatus.IN_TRANSIT) {
       await this.ordersService.transitionStatus(shopOrder.shopId, shopOrderId, OrderStatus.PAYMENT_CONFIRMED);
     }
     const updated = await this.ordersService.transitionStatus(shopOrder.shopId, shopOrderId, OrderStatus.DELIVERED_DECLARED, proofCode);

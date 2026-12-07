@@ -40,6 +40,15 @@ function CommandePartenaireContent() {
   const [avenue, setAvenue] = useState("");
   const [repere, setRepere] = useState("");
   const [note, setNote] = useState("");
+  // Commentaire à la demande de proforma (7 déc. 2026, 4ᵉ volet — "ajouter
+  // une option commentaire à la demande de proforma") — distinct de `note`
+  // ci-dessus (note de livraison générale, déjà utilisée par toute
+  // commande) : visible par la boutique sur Gestion > Commandes à côté de
+  // CETTE demande précise. Envoyé avec les deux actions (commande directe
+  // ou demande de proforma) par simplicité d'un seul corps de requête
+  // partagé — OrdersService.createOrder l'ignore silencieusement, seule
+  // createProformaRequest l'enregistre (voir Order.proformaComment).
+  const [commentaireProforma, setCommentaireProforma] = useState("");
 
   useEffect(() => {
     api
@@ -65,6 +74,7 @@ function CommandePartenaireContent() {
       deliveryAvenue: avenue.trim() || undefined,
       deliveryRepere: repere.trim() || undefined,
       deliveryNote: note.trim() || undefined,
+      proformaComment: commentaireProforma.trim() || undefined,
       paymentMethod: "CASH" as const,
     };
   }
@@ -192,6 +202,19 @@ function CommandePartenaireContent() {
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t("cmd_placeholderNote")} />
         </label>
       </div>
+
+      <label className={styles.champ} style={{ marginTop: "var(--espace-3)" }}>
+        <span>{t("pcmd_labelCommentaireProforma")}</span>
+        <textarea
+          value={commentaireProforma}
+          onChange={(e) => setCommentaireProforma(e.target.value)}
+          rows={2}
+          placeholder={t("pcmd_placeholderCommentaireProforma")}
+        />
+      </label>
+      <p className={styles.note} style={{ marginTop: "4px" }}>
+        {t("pcmd_noteCommentaireProforma")}
+      </p>
 
       {erreur && <div className={styles.erreur}>{erreur}</div>}
 
