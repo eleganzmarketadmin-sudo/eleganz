@@ -1,0 +1,70 @@
+.cadre {
+  max-width: 880px;
+  margin: 0 auto;
+}
+
+.titre {
+  margin-bottom: var(--espace-2);
+}
+
+.sousTitre {
+  color: var(--color-texte-muted);
+  margin-bottom: var(--espace-6);
+}
+
+.grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--espace-4);
+}
+
+.carte {
+  display: block;
+  border: 2px solid var(--color-ink);
+  padding: var(--espace-4);
+  text-decoration: none;
+  color: var(--color-ink);
+  transition: background 0.15s ease;
+}
+
+.carte:hover {
+  background: var(--color-surface-muted);
+  text-decoration: none;
+}
+
+.carteIcone {
+  font-size: 1.75rem;
+  margin-bottom: var(--espace-2);
+}
+
+.carteTitre {
+  font-weight: 600;
+  margin-bottom: var(--espace-1);
+}
+
+.carteTexte {
+  font-size: 0.875rem;
+  color: var(--color-texte-muted);
+}
+
+.info {
+  border: 2px solid var(--color-ink);
+  padding: var(--espace-4);
+  margin-top: var(--espace-6);
+}
+
+.info dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--espace-2) var(--espace-4);
+  margin: 0;
+}
+
+.info dt {
+  color: var(--color-texte-muted);
+}
+
+.info dd {
+  margin: 0;
+  font-weight: 500;
+}

@@ -15,6 +15,9 @@ const TOKEN_KEY_ADMIN = "eleganz_admin_token";
 const TOKEN_KEY_LIVREUR = "eleganz_livreur_token";
 const TOKEN_KEY_COMPTABLE = "eleganz_comptable_token";
 const TOKEN_KEY_INSTITUTION = "eleganz_institution_token";
+// Portail partenaires d'affaires (7 déc. 2026, 4ᵉ volet) — même cloisonnement
+// de jeton que les espaces ci-dessus.
+const TOKEN_KEY_PARTENAIRE = "eleganz_partenaire_token";
 
 export class ApiError extends Error {
   statusCode: number;
@@ -35,7 +38,7 @@ export class ApiError extends Error {
  * clés séparées, choisies selon le préfixe d'URL, pour que les trois espaces
  * cohabitent sans se marcher dessus.
  */
-export function espaceAuth(): "admin" | "livreur" | "comptable" | "institution" | "defaut" {
+export function espaceAuth(): "admin" | "livreur" | "comptable" | "institution" | "partenaire" | "defaut" {
   if (typeof window === "undefined") return "defaut";
   const chemin = window.location.pathname;
   // `startsWith` seul confondait l'espace livreur plateforme (/livreur/...)
@@ -57,16 +60,19 @@ export function espaceAuth(): "admin" | "livreur" | "comptable" | "institution" 
   // Portail institutions (14 nov. 2026) — même cloisonnement de jeton que
   // les espaces ci-dessus.
   if (chemin === "/institution" || chemin.startsWith("/institution/")) return "institution";
+  // Portail partenaires d'affaires (7 déc. 2026) — même cloisonnement.
+  if (chemin === "/partenaire" || chemin.startsWith("/partenaire/")) return "partenaire";
   return "defaut";
 }
 
 function cleJeton(
-  espace: "admin" | "livreur" | "comptable" | "institution" | "defaut" = espaceAuth(),
+  espace: "admin" | "livreur" | "comptable" | "institution" | "partenaire" | "defaut" = espaceAuth(),
 ): string {
   if (espace === "admin") return TOKEN_KEY_ADMIN;
   if (espace === "livreur") return TOKEN_KEY_LIVREUR;
   if (espace === "comptable") return TOKEN_KEY_COMPTABLE;
   if (espace === "institution") return TOKEN_KEY_INSTITUTION;
+  if (espace === "partenaire") return TOKEN_KEY_PARTENAIRE;
   return TOKEN_KEY_DEFAUT;
 }
 

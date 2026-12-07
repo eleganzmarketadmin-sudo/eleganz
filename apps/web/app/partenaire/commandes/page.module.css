@@ -1,0 +1,65 @@
+.cadre {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.titre {
+  margin-bottom: var(--espace-5);
+}
+
+.commande {
+  border: 2px solid var(--color-ink);
+  margin-bottom: var(--espace-4);
+}
+
+.entete {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espace-1) var(--espace-3);
+  padding: var(--espace-3) var(--espace-4);
+  background: var(--color-encre-fixe);
+  color: #fff;
+  font-size: 0.875rem;
+}
+
+.sousCommande {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--espace-1) var(--espace-3);
+  padding: var(--espace-3) var(--espace-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.messageVide {
+  padding: var(--espace-6);
+  text-align: center;
+  color: var(--color-texte-muted);
+}
+
+.erreur {
+  background: var(--color-flamme);
+  color: #fff;
+  padding: var(--espace-2) var(--espace-3);
+  margin-bottom: var(--espace-3);
+  font-size: 0.875rem;
+}
+
+.bouton {
+  border: 2px solid var(--color-vert-paiement);
+  color: var(--color-vert-paiement);
+  background: none;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.boutonAlerte {
+  border: 2px solid var(--color-flamme);
+  color: var(--color-flamme);
+  background: none;
+  padding: 6px 10px;
+  cursor: pointer;
+  font-weight: 600;
+}

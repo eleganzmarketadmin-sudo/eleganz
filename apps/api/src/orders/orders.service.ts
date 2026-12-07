@@ -505,7 +505,10 @@ export class OrdersService {
         // l'écran en a besoin pour savoir quel circuit de suivi afficher
         // (paiement au moment de la commande vs paiement à la livraison),
         // seulement `method` : jamais le détail interne de l'OrderPayment.
-        payments: { select: { method: true } },
+        // `dueDate` ajouté le 7 déc. 2026 (partenaires d'affaires) — pour
+        // qu'un partenaire voie son échéance de règlement (PARTNER_CREDIT),
+        // toujours `null` pour les autres méthodes.
+        payments: { select: { method: true, dueDate: true } },
         shopOrders: {
           include: {
             // Demande de facture proforma (7 déc. 2026) — `priceTiers` (prix

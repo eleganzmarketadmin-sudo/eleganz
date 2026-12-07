@@ -7,7 +7,7 @@ import { LogoMark, BandeMarque } from "./Logo";
 import { useLocale } from "../lib/i18n/LocaleContext";
 import styles from "./Footer.module.css";
 
-const CLES_TAGLINES: Record<"accueil" | "gestion" | "admin" | "marketplace" | "livreur" | "comptable" | "institution", string> = {
+const CLES_TAGLINES: Record<"accueil" | "gestion" | "admin" | "marketplace" | "livreur" | "comptable" | "institution" | "partenaire", string> = {
   accueil: "footer_tagline_accueil",
   gestion: "footer_tagline_gestion",
   admin: "footer_tagline_admin",
@@ -16,6 +16,8 @@ const CLES_TAGLINES: Record<"accueil" | "gestion" | "admin" | "marketplace" | "l
   comptable: "footer_tagline_comptable",
   // Portail institutions (14 nov. 2026) — septième variante du pied de page commun.
   institution: "footer_tagline_institution",
+  // Portail partenaires d'affaires (7 déc. 2026) — huitième variante.
+  partenaire: "footer_tagline_partenaire",
 };
 
 interface CoordonneesPlateforme {
@@ -41,7 +43,7 @@ interface CoordonneesPlateforme {
 export function Footer({
   variante,
 }: {
-  variante: "accueil" | "gestion" | "admin" | "marketplace" | "livreur" | "comptable" | "institution";
+  variante: "accueil" | "gestion" | "admin" | "marketplace" | "livreur" | "comptable" | "institution" | "partenaire";
 }) {
   const { t } = useLocale();
   const [contact, setContact] = useState<CoordonneesPlateforme | null>(null);

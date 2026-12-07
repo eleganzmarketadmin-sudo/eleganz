@@ -79,14 +79,16 @@ export default function CommandePage() {
   const { lignes, total, devise, vider } = useCart();
   const router = useRouter();
   const [enCours, setEnCours] = useState(false);
-  // Demande de facture proforma (7 déc. 2026, 3ᵉ volet) — bouton distinct de
-  // la commande ferme ci-dessous, son propre indicateur de chargement pour
-  // ne jamais désactiver les deux boutons en même temps à tort.
-  const [enCoursProforma, setEnCoursProforma] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
-  // `null` = formulaire ; "commande" = commande ferme enregistrée ;
-  // "proforma" = demande de facture proforma transmise aux boutiques.
-  const [resultat, setResultat] = useState<"commande" | "proforma" | null>(null);
+  // `null` = formulaire ; "commande" = commande ferme enregistrée. Le bouton
+  // "Demander une facture proforma" (7 déc. 2026, 3ᵉ volet) a été retiré ici
+  // le jour même (4ᵉ volet, décision du propriétaire : "le retirer pour le
+  // grand public") — la Marketplace reste dédiée à l'achat direct, et ce
+  // circuit reste disponible pour les partenaires d'affaires homologués
+  // depuis /partenaire/commande. L'endpoint API (POST
+  // /marketplace/orders/proforma) reste lui intact et réutilisé tel quel par
+  // ce portail — voir OrdersService.createProformaRequest.
+  const [resultat, setResultat] = useState<"commande" | null>(null);
 
   // Coordonnées de livraison — la boutique en a besoin pour joindre
   // l'acheteur et organiser la livraison (aucun paiement en ligne ni
@@ -212,28 +214,6 @@ export default function CommandePage() {
     }
   }
 
-  /**
-   * Demande de facture proforma (7 déc. 2026, point 3 du prompt) — depuis le
-   * panier, AVANT tout engagement : ni stock réservé ni paiement, voir
-   * OrdersService.createProformaRequest. La boutique répond par WhatsApp au
-   * numéro renseigné ci-dessus ; l'acheteur confirme ensuite depuis "Mes
-   * commandes" (où tout changement de prix lui sera montré avant qu'il ne
-   * confirme pour de vrai).
-   */
-  async function demanderProforma() {
-    setEnCoursProforma(true);
-    setErreur(null);
-    try {
-      await api.post("/marketplace/orders/proforma", construireCorpsCommande());
-      vider();
-      setResultat("proforma");
-    } catch (err) {
-      setErreur(err instanceof ApiError ? err.message : t("cmd_demandeProformaImpossible"));
-    } finally {
-      setEnCoursProforma(false);
-    }
-  }
-
   if (authLoading || !user) return null;
 
   if (resultat === "commande") {
@@ -242,20 +222,6 @@ export default function CommandePage() {
         <div className={styles.confirmation}>
           <h1>{t("cmd_titreConfirmee")}</h1>
           <p>{t("cmd_texteConfirmee")}</p>
-          <p style={{ marginTop: "24px" }}>
-            <Link href="/marketplace/commandes">{t("cmd_suivreMesCommandes")}</Link>
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (resultat === "proforma") {
-    return (
-      <div className={styles.cadre}>
-        <div className={styles.confirmation}>
-          <h1>{t("cmd_titreProformaDemandee")}</h1>
-          <p>{t("cmd_texteProformaDemandee")}</p>
           <p style={{ marginTop: "24px" }}>
             <Link href="/marketplace/commandes">{t("cmd_suivreMesCommandes")}</Link>
           </p>
@@ -448,24 +414,9 @@ export default function CommandePage() {
 
       {erreur && <div className={styles.erreur}>{erreur}</div>}
 
-      <button className={styles.bouton} onClick={confirmer} disabled={enCours || enCoursProforma}>
+      <button className={styles.bouton} onClick={confirmer} disabled={enCours}>
         {enCours ? t("cmd_enregistrementEnCours") : t("cmd_confirmerCommande")}
       </button>
-
-      {/* Demande de facture proforma (7 déc. 2026, point 3 du prompt) — une
-          alternative à l'engagement ferme ci-dessus : la boutique envoie un
-          devis par WhatsApp, l'acheteur confirme (ou non) une fois reçu. */}
-      <button
-        className={styles.bouton}
-        style={{ marginTop: "var(--espace-2)", background: "none", border: "2px solid var(--color-cobalt)", color: "var(--color-cobalt)" }}
-        onClick={demanderProforma}
-        disabled={enCours || enCoursProforma}
-      >
-        {enCoursProforma ? t("cmd_enregistrementEnCours") : t("cmd_demanderProforma")}
-      </button>
-      <p className={styles.note} style={{ marginTop: "var(--espace-2)" }}>
-        {t("cmd_noteDemandeProforma")}
-      </p>
     </div>
   );
 }
