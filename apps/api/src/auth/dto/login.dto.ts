@@ -25,7 +25,9 @@ export class LoginDto {
   // uniquement pour que la validation n'y voie pas une valeur invalide.
   // Omis par /marketplace/compte (Marketplace), qui reste ouvert à tout
   // compte ELEGANZ, comme avant.
+  // "partenaire" (7 déc. 2026, portail partenaires d'affaires) — même
+  // cloisonnement que les espaces ci-dessus, voir AuthService.login.
   @IsOptional()
-  @IsIn(["admin", "livreur", "gestion", "comptable", "institution"])
-  espace?: "admin" | "livreur" | "gestion" | "comptable" | "institution";
+  @IsIn(["admin", "livreur", "gestion", "comptable", "institution", "partenaire"])
+  espace?: "admin" | "livreur" | "gestion" | "comptable" | "institution" | "partenaire";
 }

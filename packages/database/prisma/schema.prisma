@@ -338,6 +338,19 @@ enum UserRole {
   // ELEGANZ la promeut via AdminInstitutionsService une fois le partenariat
   // réellement négocié — voir le commentaire sur le modèle Institution.
   INSTITUTION_STAFF
+  // Partenaire d'affaires d'une boutique (7 déc. 2026, 4ᵉ volet — "créer les
+  // partenaires d'affaires (acheteur, entreprise) qui peuvent se connecter
+  // après être homologués ou promus par la boutique"). Contrairement à
+  // INSTITUTION_STAFF/SHOP_STAFF ci-dessus, ce compte N'EXISTE PAS avant
+  // d'être créé : la boutique le crée elle-même directement (fiche + mot de
+  // passe généré), exactement comme elle le fait déjà pour ShopDriver, sauf
+  // qu'ici il s'agit d'un véritable compte ELEGANZ avec connexion — voir
+  // ShopPartner et PartnersService.create. Écart assumé par rapport à la
+  // règle "l'utilisateur doit déjà avoir un compte" posée ailleurs
+  // (ShopsService.inviteStaff) : un partenaire potentiel (acheteur/
+  // entreprise) n'a souvent aucun compte ELEGANZ préalable, contrairement à
+  // un collaborateur ou une institution déjà dans l'écosystème.
+  SHOP_PARTNER
   ADMIN_SUPER
   ADMIN_SALES
   ADMIN_FINANCE
@@ -382,6 +395,8 @@ enum MenuGestion {
   LITIGES
   FINANCE
   LIVREURS
+  // Partenaires d'affaires (7 déc. 2026, 4ᵉ volet) — voir ShopPartner.
+  PARTENAIRES
   MESSAGERIE
   EQUIPE
   PARAMETRES
@@ -551,6 +566,10 @@ model User {
   // n'appartient qu'à une seule institution au plus.
   institutionStaffProfile    InstitutionStaff?
   demandesCreditSoumises     DemandeCredit[]         @relation("DemandeCreditSoumisePar")
+  // Partenaire d'affaires (7 déc. 2026) — voir ShopPartner. Relation 1-1
+  // optionnelle, même convention qu'institutionStaffProfile ci-dessus : un
+  // compte ELEGANZ n'est partenaire que d'UNE SEULE boutique à la fois.
+  shopPartnerProfile         ShopPartner?
   platformExpertInvitesCreated   PlatformExpertInvite[]     @relation("PlatformExpertInviteCreatedBy")
   platformExpertEngagementsGiven PlatformExpertEngagement[] @relation("PlatformExpertEngagementInvitedBy")
   // Demandes de réinitialisation de mot de passe "solliciter l'admin de la
@@ -832,6 +851,7 @@ model Shop {
   variantOptions VariantOption[]
   shopDrivers    ShopDriver[]
   driverAccess   ShopDriverAccess[]
+  shopPartners   ShopPartner[]
   fiscalRules    FiscalRule[]
   accounts       Account[]
   journals       Journal[]
@@ -1394,6 +1414,12 @@ enum PaymentMethod {
   BANK_TRANSFER
   STORE_CREDIT
   CASH_ON_DELIVERY
+  // Achat par un partenaire d'affaires homologué (7 déc. 2026) — la
+  // marchandise part sans paiement perçu à la commande ni à la livraison :
+  // le règlement suit les conditions commerciales accordées par la boutique
+  // à CE partenaire (voir ShopPartner.paymentTermsDays et
+  // OrderPayment.dueDate), jamais une passerelle de paiement réelle.
+  PARTNER_CREDIT
 }
 
 model PosSale {
@@ -1872,6 +1898,12 @@ model OrderPayment {
   amount    Decimal       @db.Decimal(12, 2)
   confirmed Boolean       @default(false)
   providerRef String?
+  // Échéance de règlement pour un achat PARTNER_CREDIT (7 déc. 2026) —
+  // calculée à la création depuis ShopPartner.paymentTermsDays, purement
+  // informative (aucun prélèvement automatique) : la boutique marque
+  // `confirmed: true` elle-même une fois le règlement reçu, comme pour
+  // n'importe quel autre OrderPayment. Toujours nul pour les autres méthodes.
+  dueDate   DateTime?
   createdAt DateTime      @default(now())
 }
 
@@ -2093,6 +2125,51 @@ model ShopDriverAccess {
   @@unique([shopId, driverId])
   @@index([shopId, status])
   @@index([driverId, status])
+}
+
+// Partenaire d'affaires d'une boutique (7 déc. 2026, 4ᵉ volet — "créer les
+// partenaires d'affaires (acheteur, entreprise) qui peuvent se connecter
+// après être homologués ou promus par la boutique... accès aux produits
+// vendus (demander les factures proforma, confirmer les commandes et passer
+// leurs commandes ainsi qu'échanger par les messages avec la boutique)").
+//
+// Modèle calqué sur ShopStaff/ShopDriver — une fiche créée ET contrôlée
+// entièrement par LA BOUTIQUE elle-même, sous sa propre responsabilité,
+// jamais une homologation ELEGANZ — mais avec un vrai compte ELEGANZ
+// (userId, voir UserRole.SHOP_PARTNER) puisque ce partenaire doit pouvoir se
+// connecter, contrairement à ShopDriver. `userId` est UNIQUE (comme
+// Driver.userId/InstitutionStaff.userId, jamais comme ShopStaff.userId) :
+// décision verrouillée du 7 déc. 2026 — un partenaire l'est d'UNE SEULE
+// boutique, jamais plusieurs à la fois.
+//
+// Conditions commerciales (7 déc. 2026, décision verrouillée : "circuit
+// distinct avec conditions propres") : `paymentTermsDays` fait suivre à la
+// commande confirmée le second circuit de statuts déjà existant pour le
+// paiement différé (voir ALLOWED_TRANSITIONS_PARTENAIRE, orders.service.ts)
+// — la marchandise part sans paiement perçu, réglé au terme accordé plutôt
+// qu'à la commande/livraison, SANS jamais toucher au code de livraison
+// sécurisé déjà en place (ShopOrder.deliveryCode), qui reste exigé comme
+// pour toute autre commande.
+model ShopPartner {
+  id          String   @id @default(uuid())
+  shopId      String
+  shop        Shop     @relation(fields: [shopId], references: [id])
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  companyName String?
+  phone       String?
+  whatsapp    String?
+  active      Boolean  @default(true)
+  // Délai de paiement accordé, en jours, à compter de la confirmation de
+  // commande (ex. 30 = "net 30") — null = réglé au même rythme qu'un achat
+  // classique (aucun terme explicitement accordé).
+  paymentTermsDays Int?
+  // Note interne de la boutique sur ce partenaire (conditions négociées
+  // hors plateforme, contact habituel...) — jamais visible du partenaire.
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  @@index([shopId])
 }
 
 model DeliveryZone {

@@ -68,6 +68,35 @@ const ALLOWED_TRANSITIONS_PAIEMENT_LIVRAISON: Record<OrderStatus, OrderStatus[]>
   REFUNDED: [],
 };
 
+// Circuit des partenaires d'affaires (7 déc. 2026, 4ᵉ volet, décision
+// verrouillée : "circuit distinct avec conditions propres") — très proche du
+// circuit paiement-à-la-livraison ci-dessus (la marchandise part avant que
+// le règlement soit bouclé), à une différence près : IN_TRANSIT va
+// directement à DELIVERED_DECLARED, sans jamais passer par
+// PAYMENT_CONFIRMED — un partenaire ne règle pas en espèces à la remise,
+// il est facturé à terme (voir ShopPartner.paymentTermsDays et
+// OrderPayment.dueDate). Le code de livraison sécurisé (transitionStatus
+// ci-dessus) s'applique EXACTEMENT comme pour tout autre circuit — rien ici
+// ne le contourne.
+const ALLOWED_TRANSITIONS_PARTENAIRE: Record<OrderStatus, OrderStatus[]> = {
+  PROFORMA_REQUESTED: [OrderStatus.CANCELLED],
+  CREATED: [OrderStatus.ACCEPTED, OrderStatus.CANCELLED],
+  PAYMENT_PENDING: [],
+  PAYMENT_CONFIRMED: [],
+  ACCEPTED: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
+  PREPARING: [OrderStatus.READY_FOR_PICKUP],
+  READY_FOR_PICKUP: [OrderStatus.PICKED_UP],
+  PICKED_UP: [OrderStatus.IN_TRANSIT],
+  IN_TRANSIT: [OrderStatus.DELIVERED_DECLARED],
+  DELIVERED_DECLARED: [OrderStatus.DISPUTED],
+  RECEIVED_CONFIRMED: [OrderStatus.CLOSED, OrderStatus.RETURN_REQUESTED],
+  RETURN_REQUESTED: [OrderStatus.REFUNDED, OrderStatus.DISPUTED],
+  DISPUTED: [OrderStatus.REFUNDED, OrderStatus.RECEIVED_CONFIRMED],
+  CLOSED: [],
+  CANCELLED: [],
+  REFUNDED: [],
+};
+
 /** Choisit le circuit de suivi selon le mode de paiement annoncé par
  * l'acheteur à la commande (voir createOrder ci-dessous) — CASH_ON_DELIVERY
  * suit le second circuit, tout le reste (mobile money) garde le premier.
@@ -76,11 +105,17 @@ const ALLOWED_TRANSITIONS_PAIEMENT_LIVRAISON: Record<OrderStatus, OrderStatus[]>
  * échéancier suit AUSSI le second circuit — même réutilisation, pas de 3ᵉ
  * circuit créé : l'idée (la marchandise part avant que le règlement soit
  * complètement bouclé) est déjà exactement celle de ce circuit, qu'il
- * s'agisse d'espèces à la livraison ou de tranches étalées dans le temps. */
+ * s'agisse d'espèces à la livraison ou de tranches étalées dans le temps.
+ *
+ * Partenaire d'affaires (7 déc. 2026) : vérifié EN PREMIER — un achat par un
+ * partenaire actif suit toujours son propre circuit, quel que soit le mode
+ * de paiement déclaré ou la présence d'un échéancier. */
 function circuitSuivi(
   methodePaiement: PaymentMethod | undefined,
   aDesEchelonnements: boolean,
+  estAchatPartenaire = false,
 ): Record<OrderStatus, OrderStatus[]> {
+  if (estAchatPartenaire) return ALLOWED_TRANSITIONS_PARTENAIRE;
   return methodePaiement === PaymentMethod.CASH_ON_DELIVERY || aDesEchelonnements
     ? ALLOWED_TRANSITIONS_PAIEMENT_LIVRAISON
     : ALLOWED_TRANSITIONS;
@@ -213,6 +248,24 @@ export class OrdersService {
         .reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
       const montantPayeMaintenant = totalAmount - montantEchelonneTotal;
 
+      // Partenaire d'affaires (7 déc. 2026, décision verrouillée : "circuit
+      // distinct avec conditions propres") — un achat DIRECT (sans passer
+      // par une proforma) bascule sur les conditions commerciales accordées
+      // par la boutique plutôt que sur un paiement attendu à la commande/
+      // livraison, mais UNIQUEMENT si CE compte est partenaire actif de
+      // TOUTES les boutiques du panier : un panier mélangeant une boutique
+      // partenaire et une boutique ordinaire reste payé normalement partout,
+      // pour ne jamais inventer une garantie de crédit qu'une boutique n'a
+      // pas explicitement accordée.
+      const partenariats = await tx.shopPartner.findMany({
+        where: { shopId: { in: [...byShop.keys()] }, userId: buyerId, active: true },
+        select: { shopId: true, paymentTermsDays: true },
+      });
+      const estAchatPartenaire = byShop.size > 0 && partenariats.length === byShop.size;
+      const delaiPaiementJours = estAchatPartenaire
+        ? Math.min(...partenariats.map((p) => p.paymentTermsDays ?? 0))
+        : null;
+
       // Commission ELEGANZ Market (14 oct. 2026, plan commercial) : taux du
       // bouquet Marketplace de la boutique, sinon le taux par défaut de la
       // plateforme, sinon 0 — jamais une valeur inventée. Calculée une fois
@@ -281,13 +334,26 @@ export class OrdersService {
           ...(montantPayeMaintenant > 0
             ? {
                 payments: {
-                  create: {
-                    method:
-                      dto.paymentMethod === "MOBILE_MONEY" ? PaymentMethod.MOBILE_MONEY : PaymentMethod.CASH_ON_DELIVERY,
-                    provider: dto.paymentMethod === "MOBILE_MONEY" ? "mobile_money_a_la_livraison" : "cash_on_delivery",
-                    amount: montantPayeMaintenant,
-                    confirmed: false,
-                  },
+                  create: estAchatPartenaire
+                    ? {
+                        method: PaymentMethod.PARTNER_CREDIT,
+                        provider: "partenaire_conditions_commerciales",
+                        amount: montantPayeMaintenant,
+                        confirmed: false,
+                        dueDate:
+                          delaiPaiementJours != null
+                            ? new Date(Date.now() + delaiPaiementJours * 24 * 60 * 60 * 1000)
+                            : null,
+                      }
+                    : {
+                        method:
+                          dto.paymentMethod === "MOBILE_MONEY"
+                            ? PaymentMethod.MOBILE_MONEY
+                            : PaymentMethod.CASH_ON_DELIVERY,
+                        provider: dto.paymentMethod === "MOBILE_MONEY" ? "mobile_money_a_la_livraison" : "cash_on_delivery",
+                        amount: montantPayeMaintenant,
+                        confirmed: false,
+                      },
                 },
               }
             : {}),
@@ -546,8 +612,19 @@ export class OrdersService {
         echelonnements: { select: { id: true } },
       },
     });
+    // Partenaire d'affaires (7 déc. 2026) — un achat passé par un partenaire
+    // actif de CETTE boutique suit son propre circuit (voir circuitSuivi),
+    // quel que soit le mode de paiement enregistré.
+    const partenariat = shopOrder.order?.buyerId
+      ? await this.prisma.shopPartner.findFirst({
+          where: { shopId, userId: shopOrder.order.buyerId, active: true },
+          select: { id: true },
+        })
+      : null;
     const allowed =
-      circuitSuivi(shopOrder.order.payments[0]?.method, shopOrder.echelonnements.length > 0)[shopOrder.status] ?? [];
+      circuitSuivi(shopOrder.order.payments[0]?.method, shopOrder.echelonnements.length > 0, !!partenariat)[
+        shopOrder.status
+      ] ?? [];
     if (!allowed.includes(newStatus)) {
       throw new BadRequestException(`Transition ${shopOrder.status} → ${newStatus} non autorisée.`);
     }
@@ -1239,6 +1316,17 @@ export class OrdersService {
         .reduce((sum, l) => sum + l.quantity * l.unitPrice, 0);
       const montantPayeMaintenant = nouveauSousTotal - montantEchelonneTotal;
 
+      // Partenaire d'affaires (7 déc. 2026) — même bascule que createOrder
+      // ci-dessus : une proforma confirmée par un partenaire actif de CETTE
+      // boutique applique ses conditions commerciales (délai de paiement)
+      // plutôt qu'un paiement attendu à la commande/livraison.
+      const partenariat = await tx.shopPartner.findFirst({
+        where: { shopId: shopOrder.shopId, userId: buyerId, active: true },
+        select: { paymentTermsDays: true },
+      });
+      const estAchatPartenaire = !!partenariat;
+      const delaiPaiementJours = partenariat?.paymentTermsDays ?? null;
+
       // Commission recalculée au taux ACTUELLEMENT en vigueur — même
       // raisonnement que pour les prix ci-dessus.
       const tauxParBoutique = await this.resoudreCommissionParBoutique(tx, [shopOrder.shopId], platformSettings);
@@ -1261,19 +1349,31 @@ export class OrdersService {
       // que createOrder.
       if (montantPayeMaintenant > 0) {
         await tx.orderPayment.create({
-          data: {
-            orderId: shopOrder.orderId,
-            method:
-              shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
-                ? PaymentMethod.MOBILE_MONEY
-                : PaymentMethod.CASH_ON_DELIVERY,
-            provider:
-              shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
-                ? "mobile_money_a_la_livraison"
-                : "cash_on_delivery",
-            amount: montantPayeMaintenant,
-            confirmed: false,
-          },
+          data: estAchatPartenaire
+            ? {
+                orderId: shopOrder.orderId,
+                method: PaymentMethod.PARTNER_CREDIT,
+                provider: "partenaire_conditions_commerciales",
+                amount: montantPayeMaintenant,
+                confirmed: false,
+                dueDate:
+                  delaiPaiementJours != null
+                    ? new Date(Date.now() + delaiPaiementJours * 24 * 60 * 60 * 1000)
+                    : null,
+              }
+            : {
+                orderId: shopOrder.orderId,
+                method:
+                  shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
+                    ? PaymentMethod.MOBILE_MONEY
+                    : PaymentMethod.CASH_ON_DELIVERY,
+                provider:
+                  shopOrder.order.paymentMethodIntent === "MOBILE_MONEY"
+                    ? "mobile_money_a_la_livraison"
+                    : "cash_on_delivery",
+                amount: montantPayeMaintenant,
+                confirmed: false,
+              },
         });
       }
 

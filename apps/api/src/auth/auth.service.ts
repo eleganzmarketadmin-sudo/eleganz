@@ -104,6 +104,12 @@ export class AuthService {
         "Ce compte n'a pas accès au portail institutions ELEGANZ.",
       );
     }
+    // Portail partenaires d'affaires (7 déc. 2026) — même cloisonnement.
+    if (dto.espace === "partenaire" && user.role !== "SHOP_PARTNER") {
+      throw new UnauthorizedException(
+        "Ce compte n'a pas accès au portail partenaires ELEGANZ.",
+      );
+    }
 
     return this.issueToken(user.id, user.role);
   }

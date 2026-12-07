@@ -92,6 +92,9 @@ export function GestionShell({ children }: { children: React.ReactNode }) {
     { href: "/commandes", label: t("nav_commandes"), menu: "COMMANDES" },
     { groupeLabel: t("nav_finance"), liens: GROUPE_FINANCE },
     { href: "/livreurs", label: t("nav_livreurs"), menu: "LIVREURS" },
+    // Partenaires d'affaires (7 déc. 2026, 4ᵉ volet) — "comme l'on crée les
+    // livreurs", voir (gestion)/partenaires/page.tsx.
+    { href: "/partenaires", label: t("nav_partenaires"), menu: "PARTENAIRES" },
     { href: "/litiges", label: t("nav_litiges"), menu: "LITIGES" },
     { href: "/messagerie", label: t("nav_messagerie"), menu: "MESSAGERIE" },
     { groupeLabel: t("gshell_groupeCompte"), liens: GROUPE_COMPTE },
