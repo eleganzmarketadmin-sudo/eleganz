@@ -577,10 +577,15 @@ model User {
   // n'appartient qu'à une seule institution au plus.
   institutionStaffProfile    InstitutionStaff?
   demandesCreditSoumises     DemandeCredit[]         @relation("DemandeCreditSoumisePar")
-  // Partenaire d'affaires (7 déc. 2026) — voir ShopPartner. Relation 1-1
-  // optionnelle, même convention qu'institutionStaffProfile ci-dessus : un
-  // compte ELEGANZ n'est partenaire que d'UNE SEULE boutique à la fois.
-  shopPartnerProfile         ShopPartner?
+  // Partenaire d'affaires (7 déc. 2026) — voir ShopPartner. À l'origine une
+  // relation 1-1 (un compte ELEGANZ n'était partenaire que d'UNE SEULE
+  // boutique à la fois, même convention qu'institutionStaffProfile
+  // ci-dessus) ; revue le même jour, 6ᵉ volet du prompt ("un acheteur
+  // partenaire à différentes boutiques") — un compte peut désormais être
+  // partenaire de PLUSIEURS boutiques (ShopPartner.userId n'est plus
+  // @unique, seule la paire (shopId, userId) l'est), d'où le passage de ce
+  // champ en liste.
+  shopPartnerProfiles        ShopPartner[]
   platformExpertInvitesCreated   PlatformExpertInvite[]     @relation("PlatformExpertInviteCreatedBy")
   platformExpertEngagementsGiven PlatformExpertEngagement[] @relation("PlatformExpertEngagementInvitedBy")
   // Demandes de réinitialisation de mot de passe "solliciter l'admin de la
