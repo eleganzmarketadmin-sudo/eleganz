@@ -139,7 +139,7 @@ export function PartenaireShell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <BandeMarque couleur="var(--color-magenta-sur-fonce)" />
+        <BandeMarque couleur="var(--color-bourgogne-sur-fonce)" />
         <button
           type="button"
           className={styles.boutonNavMobile}

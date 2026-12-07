@@ -69,7 +69,7 @@
 .bouton {
   flex: 1;
   min-height: var(--touche-min);
-  background: var(--color-magenta);
+  background: var(--color-bourgogne);
   color: #fff;
   border: none;
   font-weight: 600;

@@ -2160,6 +2160,15 @@ model ShopPartner {
   phone       String?
   whatsapp    String?
   active      Boolean  @default(true)
+  // Nature commerciale du partenaire (7 déc. 2026, retour propriétaire :
+  // "il faut une fonction ou nature du client — acheteur, fournisseur
+  // etc.") — PUREMENT INFORMATIF/classement pour la boutique, décision
+  // actée avec le propriétaire : ce champ ne change rien au circuit du
+  // portail (commande, proforma, paiement à terme), qui reste pensé pour un
+  // partenaire qui ACHÈTE à la boutique, quelle que soit l'étiquette choisie
+  // ici. Un vrai circuit "fournisseur" (la boutique achète AU partenaire)
+  // serait une fonctionnalité à part entière, non construite à ce jour.
+  nature      PartnerNature @default(ACHETEUR)
   // Délai de paiement accordé, en jours, à compter de la confirmation de
   // commande (ex. 30 = "net 30") — null = réglé au même rythme qu'un achat
   // classique (aucun terme explicitement accordé).
@@ -2170,6 +2179,13 @@ model ShopPartner {
   createdAt   DateTime @default(now())
 
   @@index([shopId])
+}
+
+enum PartnerNature {
+  ACHETEUR
+  FOURNISSEUR
+  LES_DEUX
+  AUTRE
 }
 
 model DeliveryZone {

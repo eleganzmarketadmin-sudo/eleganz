@@ -15,7 +15,7 @@
 .entete {
   background: var(--color-encre-fixe);
   color: #fff;
-  --logo-colonne: var(--color-magenta-sur-fonce);
+  --logo-colonne: var(--color-bourgogne-sur-fonce);
   --logo-aretes: var(--color-cobalt-sur-fonce);
   display: flex;
   align-items: center;
@@ -23,8 +23,11 @@
   padding: var(--espace-3) var(--espace-4);
   /* 7 déc. 2026 (différenciation visuelle des modules) : même couleur que
      .marque span ci-dessous, même principe que les autres coquilles (voir
-     le commentaire dans globals.css). */
-  border-bottom: 2px solid var(--color-magenta-sur-fonce);
+     le commentaire dans globals.css). Bourgogne et non magenta : le magenta
+     est déjà la couleur de Marketplace/Experts (voir ModulesMenu.module.css)
+     — collision corrigée le 7 déc. 2026, suite au retour "comment un
+     partenaire se connecte" qui a mis en lumière l'absence de teinte propre. */
+  border-bottom: 2px solid var(--color-bourgogne-sur-fonce);
 }
 
 .groupeMarque {
@@ -42,7 +45,7 @@
 }
 
 .marque span {
-  color: var(--color-magenta-sur-fonce);
+  color: var(--color-bourgogne-sur-fonce);
 }
 
 .enteteActions {

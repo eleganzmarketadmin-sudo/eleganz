@@ -22,6 +22,14 @@
   --color-or: #d9a61a;
   --color-vert-paiement: #2f6b3f;
   --color-vert-paiement-texte: var(--color-vert-paiement);
+  /* 7 déc. 2026 (portail partenaires d'affaires) : teinte dédiée, car le
+     magenta utilisé provisoirement sur ce portail entrait en collision avec
+     Marketplace/Experts (voir le commentaire du 20 nov. 2026 plus bas, et
+     l'audit "une couleur de référence par module"). Bourgogne, inédit dans
+     la palette, écarté de toute teinte existante (bleu/cobalt, rose-magenta,
+     vert, or, orange-flamme, gris-neutre institution). */
+  --color-bourgogne: #7a2246;
+  --color-bourgogne-texte: var(--color-bourgogne);
 
   /* Variante claire du cobalt, jamais retournée par le thème (comme
      --color-encre-fixe ci-dessus) : le cobalt brut (#17408a) est trop sombre
@@ -40,6 +48,13 @@
      (~5.6-6.1:1) ne servent qu'à ce cas précis, jamais ailleurs. */
   --color-flamme-sur-fonce: #d7745d;
   --color-vert-paiement-sur-fonce: #79a084;
+  /* 7 déc. 2026 (même cas que ci-dessus, pour le bourgogne — logotype
+     "ELEGANZ Partenaires" dans l'en-tête) : brut ~2.4:1 sur fond fixe-sombre
+     (sous le seuil) ; variante (#e08fb5, ~7.5:1 sur --color-encre-fixe)
+     réutilisée telle quelle comme --color-bourgogne-texte en mode sombre
+     ci-dessous (~6.95:1 sur --color-surface sombre), même convention que
+     flamme/vert-paiement (une seule valeur éclaircie pour les deux usages). */
+  --color-bourgogne-sur-fonce: #e08fb5;
   /* 10 nov. 2026 (même audit de contraste) : l'or brut (#d9a61a) en TEXTE
      sur une surface claire ne tient qu'à 2.23:1 — flou/illisible, bien
      sous le seuil AA (4.5:1). Variante texte plus sombre (~5:1 sur blanc) ;
@@ -52,11 +67,13 @@
      désormais UNE couleur de référence, utilisée partout où il apparaît
      (volet de navigation, en-tête, bande sous l'en-tête) : Gestion=cobalt,
      Marketplace=magenta, Comptable=vert-paiement, Admin=or, Livreur=flamme.
-     Institution reste volontairement neutre (encre) plutôt qu'une teinte
-     saturée — signal propre à ce portail réservé aux partenaires déjà
-     invités, par opposition aux cinq modules en libre accès ci-dessus (la
-     palette ne compte que 5 teintes saturées pour 6 modules, donc l'un
-     d'eux devait de toute façon être traité différemment). --color-ink
+     Portail Partenaires (7 déc. 2026) = bourgogne, teinte propre ajoutée à
+     cette date pour ce 6ᵉ module authentifié en libre accès (l'inscription
+     elle-même reste réservée à la boutique, mais le portail de connexion est
+     public comme Institution — voir le volet ModulesMenu). Institution reste
+     volontairement neutre (encre) plutôt qu'une teinte saturée — signal
+     propre à ce portail réservé aux partenaires déjà invités, par opposition
+     aux modules en libre accès ci-dessus. --color-ink
      lui-même ne convient pas tel quel en TEXTE/filet sur un en-tête à fond
      fixe-sombre : en mode clair, --color-ink vaut exactement
      --color-encre-fixe (même teinte que le fond, donc invisible). Variante
@@ -169,6 +186,7 @@
   --color-flamme-texte: #d7745d;
   --color-magenta-texte: #cb7fa7;
   --color-vert-paiement-texte: #79a084;
+  --color-bourgogne-texte: #e08fb5;
 
   /* --graphique-ca reste identique aux deux modes (déjà validé dans les
      deux bandes de luminosité) ; --graphique-marge doit en revanche
@@ -198,6 +216,7 @@
     --color-flamme-texte: #d7745d;
     --color-magenta-texte: #cb7fa7;
     --color-vert-paiement-texte: #79a084;
+    --color-bourgogne-texte: #e08fb5;
     --graphique-marge: #9c7622;
     --color-grain: rgba(255, 255, 255, 0.07);
 

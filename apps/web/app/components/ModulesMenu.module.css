@@ -154,6 +154,13 @@
   border-left-color: var(--color-flamme-texte);
 }
 
+/* Portail partenaires d'affaires (7 déc. 2026) — bourgogne, teinte propre
+   introduite à cette date pour ce module (voir le commentaire détaillé dans
+   globals.css) : le magenta ci-dessus est déjà Marketplace/Experts. */
+.partenaire {
+  border-left-color: var(--color-bourgogne-texte);
+}
+
 .question {
   font-size: 0.9375rem;
   line-height: 1.4;

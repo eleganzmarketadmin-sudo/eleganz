@@ -201,7 +201,7 @@ function CommandePartenaireContent() {
 
       <button
         className={styles.bouton}
-        style={{ marginTop: "var(--espace-2)", background: "none", border: "2px solid var(--color-magenta)", color: "var(--color-magenta)" }}
+        style={{ marginTop: "var(--espace-2)", background: "none", border: "2px solid var(--color-bourgogne-texte)", color: "var(--color-bourgogne-texte)" }}
         onClick={demanderProforma}
         disabled={enCours || enCoursProforma}
       >

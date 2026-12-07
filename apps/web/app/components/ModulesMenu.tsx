@@ -162,6 +162,21 @@ export function ModulesMenu() {
             </Link>
           </div>
 
+          {/* Portail partenaires d'affaires (7 déc. 2026, retour : "comment
+              un user créé comme partenaire d'une boutique va se connecter ?")
+              — avant cet ajout, seule une boutique transmettant elle-même le
+              lien par WhatsApp permettait d'y accéder : aucun moyen pour un
+              partenaire de retrouver sa connexion depuis le site public,
+              contrairement à chaque autre portail ci-dessus. Même principe
+              que la carte Institution : connexion seule, jamais
+              d'inscription libre (c'est la boutique qui crée le compte). */}
+          <div className={`${styles.carteModule} ${styles.partenaire}`}>
+            <p className={styles.question}>{t("accueil_questionPartenaire")}</p>
+            <Link href="/partenaire/connexion" className={styles.lienModule} onClick={fermer}>
+              {t("accueil_ouvrirPortailPartenaire")}
+            </Link>
+          </div>
+
           <div className={styles.separateur} />
 
           <Link href="/aide" className={styles.lienBas} onClick={fermer}>

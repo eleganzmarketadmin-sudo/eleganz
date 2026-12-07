@@ -1,4 +1,5 @@
-import { IsBoolean, IsEmail, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { IsBoolean, IsEmail, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
+import { PartnerNature } from "@eleganz/database";
 
 /**
  * Création d'un partenaire d'affaires (7 déc. 2026, 4ᵉ volet) — contrairement
@@ -32,6 +33,12 @@ export class CreateShopPartnerDto {
   @MaxLength(160)
   companyName?: string;
 
+  // Nature commerciale, purement informative — voir le commentaire sur
+  // ShopPartner.nature dans schema.prisma.
+  @IsOptional()
+  @IsEnum(PartnerNature)
+  nature?: PartnerNature;
+
   // Délai de paiement accordé, en jours (ex. 30 = "net 30") — absent =
   // réglé au même rythme qu'un achat classique (voir le commentaire sur
   // ShopPartner.paymentTermsDays dans schema.prisma).
@@ -52,6 +59,10 @@ export class UpdateShopPartnerDto {
   @IsString()
   @MaxLength(160)
   companyName?: string;
+
+  @IsOptional()
+  @IsEnum(PartnerNature)
+  nature?: PartnerNature;
 
   @IsOptional()
   @IsString()

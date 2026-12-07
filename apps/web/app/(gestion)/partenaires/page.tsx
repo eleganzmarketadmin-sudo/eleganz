@@ -15,9 +15,12 @@ import styles from "./page.module.css";
 // sous sa propre responsabilité — sauf qu'ici un vrai compte ELEGANZ est créé
 // (connexion possible), et qu'un mot de passe généré est renvoyé UNE SEULE
 // fois pour que la boutique le transmette elle-même à son partenaire.
+type NaturePartenaire = "ACHETEUR" | "FOURNISSEUR" | "LES_DEUX" | "AUTRE";
+
 interface ShopPartner {
   id: string;
   companyName: string | null;
+  nature: NaturePartenaire;
   phone: string | null;
   whatsapp: string | null;
   active: boolean;
@@ -48,6 +51,7 @@ function PartenairesContent() {
   const [phone, setPhone] = useState("");
   const [whatsapp, setWhatsapp] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [nature, setNature] = useState<NaturePartenaire>("ACHETEUR");
   const [paymentTermsDays, setPaymentTermsDays] = useState("");
   const [notes, setNotes] = useState("");
   const [ajoutEnCours, setAjoutEnCours] = useState(false);
@@ -88,6 +92,7 @@ function PartenairesContent() {
           phone: phone || undefined,
           whatsapp: whatsapp || undefined,
           companyName: companyName || undefined,
+          nature,
           paymentTermsDays: paymentTermsDays ? Number(paymentTermsDays) : undefined,
           notes: notes || undefined,
         },
@@ -103,6 +108,7 @@ function PartenairesContent() {
       setPhone("");
       setWhatsapp("");
       setCompanyName("");
+      setNature("ACHETEUR");
       setPaymentTermsDays("");
       setNotes("");
       setConfirmation(t("gpart_partenaireAjoute"));
@@ -119,6 +125,20 @@ function PartenairesContent() {
     setErreur(null);
     try {
       await api.patch(`/shops/${currentShop.id}/partners/${p.id}`, { active: !p.active });
+      recharger();
+    } catch (err) {
+      setErreur(err instanceof ApiError ? err.message : t("gpart_modificationImpossible"));
+    }
+  }
+
+  // Changer la nature d'un partenaire existant (7 déc. 2026) — purement
+  // informatif/classement, voir le commentaire sur ShopPartner.nature dans
+  // schema.prisma : aucun effet sur le portail du partenaire.
+  async function changerNature(p: ShopPartner, nouvelleNature: NaturePartenaire) {
+    if (!currentShop) return;
+    setErreur(null);
+    try {
+      await api.patch(`/shops/${currentShop.id}/partners/${p.id}`, { nature: nouvelleNature });
       recharger();
     } catch (err) {
       setErreur(err instanceof ApiError ? err.message : t("gpart_modificationImpossible"));
@@ -152,7 +172,8 @@ function PartenairesContent() {
     const message = t("gpart_messageWhatsapp")
       .replace("{nom}", identifiants.fullName)
       .replace("{email}", identifiants.email)
-      .replace("{motDePasse}", identifiants.motDePasse);
+      .replace("{motDePasse}", identifiants.motDePasse)
+      .replace("{lien}", `${window.location.origin}/partenaire/connexion`);
     ouvrirPartageWhatsapp(fenetre, identifiants.contact, message);
   }
 
@@ -184,7 +205,7 @@ function PartenairesContent() {
 
       <form className={styles.formulaire} onSubmit={ajouter}>
         <div className={styles.champ}>
-          <label htmlFor="fullName">{t("gliv_labelNom")}</label>
+          <label htmlFor="fullName">{t("gpart_labelNom")}</label>
           <input id="fullName" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
         </div>
         <div className={styles.champ}>
@@ -194,6 +215,15 @@ function PartenairesContent() {
         <div className={styles.champ}>
           <label htmlFor="companyName">{t("gpart_labelEntreprise")}</label>
           <input id="companyName" value={companyName} onChange={(e) => setCompanyName(e.target.value)} />
+        </div>
+        <div className={styles.champ}>
+          <label htmlFor="nature">{t("gpart_labelNature")}</label>
+          <select id="nature" value={nature} onChange={(e) => setNature(e.target.value as NaturePartenaire)}>
+            <option value="ACHETEUR">{t("gpart_natureAcheteur")}</option>
+            <option value="FOURNISSEUR">{t("gpart_natureFournisseur")}</option>
+            <option value="LES_DEUX">{t("gpart_natureLesDeux")}</option>
+            <option value="AUTRE">{t("gpart_natureAutre")}</option>
+          </select>
         </div>
         <div className={styles.champ}>
           <label htmlFor="phone">{t("gliv_labelTelephone")}</label>
@@ -226,7 +256,7 @@ function PartenairesContent() {
       <p style={{ color: "#555", fontSize: "0.875rem", marginBottom: "24px" }}>{t("gpart_noteResponsabilite")}</p>
 
       {chargement ? (
-        <p>{t("gliv_chargement")}</p>
+        <p>{t("gpart_chargement")}</p>
       ) : partenaires.length === 0 ? (
         <p>{t("gpart_aucunPartenaire")}</p>
       ) : (
@@ -236,6 +266,7 @@ function PartenairesContent() {
               <tr>
                 <th>{t("eq_colNom")}</th>
                 <th>{t("gpart_labelEntreprise")}</th>
+                <th>{t("gpart_labelNature")}</th>
                 <th>{t("eq_colContact")}</th>
                 <th>{t("gpart_colDelaiPaiement")}</th>
                 <th>{t("eq_colStatut")}</th>
@@ -247,6 +278,14 @@ function PartenairesContent() {
                 <tr key={p.id}>
                   <td>{p.user.fullName}</td>
                   <td>{p.companyName ?? "—"}</td>
+                  <td>
+                    <select value={p.nature} onChange={(e) => changerNature(p, e.target.value as NaturePartenaire)}>
+                      <option value="ACHETEUR">{t("gpart_natureAcheteur")}</option>
+                      <option value="FOURNISSEUR">{t("gpart_natureFournisseur")}</option>
+                      <option value="LES_DEUX">{t("gpart_natureLesDeux")}</option>
+                      <option value="AUTRE">{t("gpart_natureAutre")}</option>
+                    </select>
+                  </td>
                   <td>{p.whatsapp ?? p.phone ?? p.user.email ?? "—"}</td>
                   <td>{p.paymentTermsDays != null ? t("gpart_joursNet").replace("{n}", String(p.paymentTermsDays)) : "—"}</td>
                   <td>{p.active ? t("eq_statutActif") : t("eq_statutDesactive")}</td>
