@@ -130,6 +130,15 @@ export class ShopsController {
     return this.shopsService.creerUrlUploadLogo(shopId, dto.contentType);
   }
 
+  // Signature électronique (7 déc. 2026) — même DTO que le logo (mêmes types
+  // d'image autorisés), voir ShopsService.creerUrlUploadSignature.
+  @Post(":shopId/invoice-settings/signature-upload-url")
+  @UseGuards(ShopMembershipGuard)
+  @ShopRoles(StaffRole.OWNER, StaffRole.MANAGER)
+  creerUrlUploadSignature(@Param("shopId") shopId: string, @Body() dto: RequestLogoUploadDto) {
+    return this.shopsService.creerUrlUploadSignature(shopId, dto.contentType);
+  }
+
   // Correctif de sécurité (16 oct. 2026, point 2 des propositions du 16 oct.
   // 2026) : cette route n'avait AUCUN @ShopRoles jusqu'ici — n'importe quel
   // membre actif (caissier, magasinier...) pouvait lire la liste complète de

@@ -721,6 +721,20 @@ model Shop {
   invoiceHeaderNote String? // 20 nov. 2026, étalage du en-tête personnalisé déjà livré pour Institution.
   invoiceFooterNote String? // ex. "Merci pour votre achat !", conditions de retour, etc.
 
+  // Signature électronique (7 déc. 2026, demande : "Rajouter la signature
+  // electronique et l'afficher sur les factures pour les boutique qui le
+  // programerons dans le parametre et qui choisirons au choix d'ajouter la
+  // signature ou pas") — image facultative uploadée par la boutique (même
+  // mécanisme d'upload direct R2 que invoiceLogoUrl, voir
+  // ShopsService.creerUrlUploadLogo/creerUrlUploadSignature) + un libellé
+  // imprimé sous l'image (ex. "Le Gérant", "Jean Mukendi"). N'apparaît sur UN
+  // document donné que si ce document a été généré avec le choix explicite
+  // d'inclure la signature (voir CommercialDocument.signatureIncluse
+  // ci-dessous) : la simple présence de cette image ne l'affiche jamais
+  // automatiquement partout.
+  signatureImageUrl String?
+  signatureLabel    String?
+
   // Décision #9 (docs/COMPLIANCE_FACTURE_NORMALISEE.md) : les deux formats
   // de facture (homologuée DGI et non homologuée) doivent être proposables
   // au choix dès le départ, mais une boutique ne peut émettre une facture
@@ -1452,6 +1466,12 @@ model CommercialDocument {
   type      DocumentType
   number    String       @unique
   isFiscallyHomologated Boolean @default(false) // ne jamais passer à true sans homologation DGI vérifiée
+  // Signature électronique (7 déc. 2026) — figé au moment de la génération
+  // de CE document précis, jamais recalculé depuis Shop.signatureImageUrl :
+  // une boutique qui désactive/change sa signature plus tard ne doit jamais
+  // changer rétroactivement l'apparence d'un document déjà émis (même
+  // principe que isFiscallyHomologated ci-dessus).
+  signatureIncluse Boolean @default(false)
   pdfUrl    String?
   createdAt DateTime     @default(now())
 }

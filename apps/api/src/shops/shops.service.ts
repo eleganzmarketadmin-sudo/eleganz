@@ -250,6 +250,10 @@ export class ShopsService {
                 ? undefined
                 : null,
         }),
+        // Signature électronique (7 déc. 2026) — même convention
+        // d'effacement par chaîne vide que invoiceLogoUrl plus haut.
+        ...(dto.signatureImageUrl !== undefined && { signatureImageUrl: dto.signatureImageUrl || null }),
+        ...(dto.signatureLabel !== undefined && { signatureLabel: dto.signatureLabel || null }),
       },
     });
   }
@@ -335,6 +339,16 @@ export class ShopsService {
   async creerUrlUploadLogo(shopId: string, contentType: string) {
     await this.prisma.shop.findUniqueOrThrow({ where: { id: shopId } });
     return this.storage.creerUrlUpload(`shops/${shopId}/logo`, contentType);
+  }
+
+  /**
+   * Upload direct de la signature électronique (7 déc. 2026) — même principe
+   * que creerUrlUploadLogo ci-dessus, préfixe distinct pour ne jamais se
+   * confondre avec le logo.
+   */
+  async creerUrlUploadSignature(shopId: string, contentType: string) {
+    await this.prisma.shop.findUniqueOrThrow({ where: { id: shopId } });
+    return this.storage.creerUrlUpload(`shops/${shopId}/signature`, contentType);
   }
 
   /**

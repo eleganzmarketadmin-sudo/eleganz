@@ -27,6 +27,10 @@ interface ShopDetails {
   invoiceLogoUrl?: string | null;
   invoiceHeaderNote?: string | null;
   invoiceFooterNote?: string | null;
+  // Signature électronique (7 déc. 2026) — voir Shop.signatureImageUrl dans
+  // schema.prisma ; même formulaire "documents imprimés" que le logo.
+  signatureImageUrl?: string | null;
+  signatureLabel?: string | null;
   fiscalHomologationConfirmed: boolean;
   defaultInvoiceType?: "INVOICE_INTERNAL" | "INVOICE_FISCAL" | null;
   // Facture normalisée auto-déclarée (14 nov. 2026) — voir le commentaire du
@@ -638,6 +642,13 @@ function ParametresContent() {
   // en parallèle pour qui héberge déjà son logo ailleurs.
   const [televersementLogoEnCours, setTeleversementLogoEnCours] = useState(false);
   const inputLogoRef = useRef<HTMLInputElement>(null);
+  // Signature électronique (7 déc. 2026, demande : "Rajouter la signature
+  // electronique... pour les boutique qui le programerons dans le
+  // parametre") — même principe d'upload direct que le logo ci-dessus.
+  const [signatureUrl, setSignatureUrl] = useState("");
+  const [signatureLabel, setSignatureLabel] = useState("");
+  const [televersementSignatureEnCours, setTeleversementSignatureEnCours] = useState(false);
+  const inputSignatureRef = useRef<HTMLInputElement>(null);
   // En-tête personnalisé (20 nov. 2026, étalage du champ déjà livré pour le
   // portail Institution) — même soumission que noteBasPage ci-dessous.
   const [enTete, setEnTete] = useState("");
@@ -719,6 +730,8 @@ function ParametresContent() {
         setAdresse(shop.invoiceAddress ?? "");
         setTelephone(shop.invoicePhone ?? "");
         setLogoUrl(shop.invoiceLogoUrl ?? "");
+        setSignatureUrl(shop.signatureImageUrl ?? "");
+        setSignatureLabel(shop.signatureLabel ?? "");
         setEnTete(shop.invoiceHeaderNote ?? "");
         setNoteBasPage(shop.invoiceFooterNote ?? "");
         setTypeFactureDefaut(shop.defaultInvoiceType ?? "");
@@ -760,6 +773,8 @@ function ParametresContent() {
         invoiceAddress: adresse,
         invoicePhone: telephone,
         invoiceLogoUrl: logoUrl,
+        signatureImageUrl: signatureUrl,
+        signatureLabel,
         invoiceHeaderNote: enTete,
         invoiceFooterNote: noteBasPage,
         defaultInvoiceType: typeFactureDefaut || null,
@@ -876,6 +891,37 @@ function ParametresContent() {
       }
     } finally {
       setTeleversementLogoEnCours(false);
+    }
+  }
+
+  // Signature électronique (7 déc. 2026) — même logique que televerserLogo
+  // ci-dessus, préfixe d'upload distinct (ShopsService.creerUrlUploadSignature).
+  async function televerserSignature(fichier: File) {
+    if (!currentShop) return;
+    setTeleversementSignatureEnCours(true);
+    setErreur(null);
+    try {
+      const { uploadUrl, publicUrl } = await api.post<{ uploadUrl: string; publicUrl: string }>(
+        `/shops/${currentShop.id}/invoice-settings/signature-upload-url`,
+        { contentType: fichier.type },
+      );
+      const envoi = await fetch(uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": fichier.type },
+        body: fichier,
+      });
+      if (!envoi.ok) {
+        throw new Error(t("param_erreurEnvoiLogoReseau"));
+      }
+      setSignatureUrl(publicUrl);
+    } catch (err) {
+      if (err instanceof TypeError) {
+        setErreur(t("param_erreurEnvoiLogoReseau"));
+      } else {
+        setErreur(err instanceof ApiError || err instanceof Error ? err.message : t("param_erreurEnvoiLogo"));
+      }
+    } finally {
+      setTeleversementSignatureEnCours(false);
     }
   }
 
@@ -1055,6 +1101,54 @@ function ParametresContent() {
                 <img src={logoUrl} alt="" className={styles.logoApercu} />
               )}
             </div>
+          </div>
+          <div className={styles.champ}>
+            <label htmlFor="signatureUrl">{t("param_labelSignature")}</label>
+            <input
+              id="signatureUrl"
+              value={signatureUrl}
+              onChange={(e) => setSignatureUrl(e.target.value)}
+              placeholder="https://…/signature.png"
+              maxLength={500}
+            />
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--espace-3)", marginTop: "var(--espace-1)" }}>
+              <button
+                type="button"
+                className={styles.boutonSecondaire}
+                disabled={televersementSignatureEnCours}
+                onClick={() => inputSignatureRef.current?.click()}
+              >
+                {televersementSignatureEnCours ? t("param_televersementLogoEnCours") : t("param_televerserSignature")}
+              </button>
+              <input
+                ref={inputSignatureRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                style={{ display: "none" }}
+                disabled={televersementSignatureEnCours}
+                onChange={(e) => {
+                  const fichier = e.target.files?.[0];
+                  e.target.value = "";
+                  if (fichier) televerserSignature(fichier);
+                }}
+              />
+              {signatureUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={signatureUrl} alt="" className={styles.logoApercu} />
+              )}
+            </div>
+            <p className={styles.note} style={{ margin: "4px 0 0" }}>
+              {t("param_signatureNote")}
+            </p>
+            {signatureUrl && (
+              <input
+                style={{ marginTop: "var(--espace-2)" }}
+                value={signatureLabel}
+                onChange={(e) => setSignatureLabel(e.target.value)}
+                placeholder={t("param_placeholderSignatureLabel")}
+                maxLength={100}
+              />
+            )}
           </div>
           <div className={styles.champ}>
             <label htmlFor="enTete">{t("param_labelEnTete")}</label>

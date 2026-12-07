@@ -55,6 +55,11 @@ const DOCUMENT_INCLUDE_POUR_PDF = {
       invoiceLogoUrl: true,
       invoiceHeaderNote: true,
       invoiceFooterNote: true,
+      // Signature électronique (7 déc. 2026) — voir rendrerDocumentCharge
+      // ci-dessous : n'est utilisée que si CE document précis a été généré
+      // avec signatureIncluse=true (CommercialDocument.signatureIncluse).
+      signatureImageUrl: true,
+      signatureLabel: true,
       // Présentation de facture normalisée auto-déclarée (14 nov. 2026) —
       // voir le commentaire de Shop.normalisationAutoDeclaree : seulement
       // affichée sur le document si la boutique a elle-même activé ce
@@ -132,7 +137,7 @@ export class DocumentsService {
    * obtenue (décision #9 : les deux versions seront proposées au choix,
    * mais seule la version non homologuée est automatisée pour l'instant).
    */
-  async generateForPosSale(shopId: string, posSaleId: string, type: DocumentType) {
+  async generateForPosSale(shopId: string, posSaleId: string, type: DocumentType, inclureSignature = false) {
     const estHomologuee = await this.verifierTypeAutorise(shopId, type);
 
     const number = await this.nextNumber(shopId, type);
@@ -144,6 +149,7 @@ export class DocumentsService {
         type,
         number,
         isFiscallyHomologated: estHomologuee,
+        signatureIncluse: inclureSignature,
       },
     });
   }
@@ -153,7 +159,12 @@ export class DocumentsService {
    * par la boutique (`ShopOrder`, pas `PosSale`). Même garde-fou qu'en
    * caisse : jamais INVOICE_FISCAL par ce chemin.
    */
-  async generateForShopOrder(shopId: string, shopOrderId: string, type: DocumentType) {
+  async generateForShopOrder(
+    shopId: string,
+    shopOrderId: string,
+    type: DocumentType,
+    inclureSignature = false,
+  ) {
     const estHomologuee = await this.verifierTypeAutorise(shopId, type);
 
     const shopOrder = await this.prisma.shopOrder.findFirst({ where: { id: shopOrderId, shopId } });
@@ -170,6 +181,7 @@ export class DocumentsService {
         type,
         number,
         isFiscallyHomologated: estHomologuee,
+        signatureIncluse: inclureSignature,
       },
     });
   }
@@ -335,8 +347,15 @@ export class DocumentsService {
     // Absent (host inconnu) => pas de QR plutôt qu'un lien inventé.
     const urlPublique = host ? `https://${host}/documents/public/${document.id}/pdf` : null;
 
-    const [logo, parametresPlateforme, barcode, qrCode] = await Promise.all([
-      this.recupererLogo(document.shop.invoiceLogoUrl),
+    // Signature électronique (7 déc. 2026) — on ne récupère l'image que si
+    // CE document précis a été généré avec le choix explicite de l'inclure
+    // (CommercialDocument.signatureIncluse), jamais depuis le simple réglage
+    // courant de la boutique : évite un appel réseau inutile sur l'immense
+    // majorité des documents, et garde l'apparence d'un document déjà émis
+    // stable même si la boutique change sa signature ensuite.
+    const [logo, signature, parametresPlateforme, barcode, qrCode] = await Promise.all([
+      this.recupererImageDistante(document.shop.invoiceLogoUrl),
+      document.signatureIncluse ? this.recupererImageDistante(document.shop.signatureImageUrl) : Promise.resolve(null),
       this.adminSettings.get(),
       this.genererCodeBarres(document.number),
       urlPublique ? this.genererQrCode(urlPublique) : Promise.resolve(null),
@@ -347,6 +366,11 @@ export class DocumentsService {
       shopLogo: logo,
       shopHeaderNote: document.shop.invoiceHeaderNote,
       shopFooterNote: document.shop.invoiceFooterNote,
+      // N'affiche la signature que si elle a pu être récupérée ET que ce
+      // document a réellement été généré avec ce choix — jamais l'un sans
+      // l'autre (voir le commentaire ci-dessus).
+      signatureImage: document.signatureIncluse ? signature : null,
+      signatureLabel: document.signatureIncluse ? document.shop.signatureLabel : null,
       platformWebsite: parametresPlateforme.website,
       platformSupportEmail: parametresPlateforme.supportEmail,
       platformSupportPhone: parametresPlateforme.supportPhone,
@@ -436,17 +460,21 @@ export class DocumentsService {
   }
 
   /**
-   * Récupère le logo d'une boutique pour l'imprimer sur ses documents.
-   * Jamais bloquant pour la génération du PDF : toute erreur (URL absente,
-   * serveur distant indisponible, fichier trop volumineux, délai dépassé)
-   * retourne simplement `null` plutôt que de faire échouer tout le document.
+   * Récupère une image distante (logo ou signature électronique de la
+   * boutique) pour l'imprimer sur ses documents — généralisée le 7 déc.
+   * 2026 (`recupererLogo` → `recupererImageDistante`) pour servir aux deux
+   * usages sans dupliquer la logique. Jamais bloquant pour la génération du
+   * PDF : toute erreur (URL absente, serveur distant indisponible, fichier
+   * trop volumineux, délai dépassé) retourne simplement `null` plutôt que de
+   * faire échouer tout le document.
    */
   /**
    * Code-barres (Code128) encodant le numéro du document (19 nov. 2026,
    * demande : "voir la possibilité d'un qr code/code barre") — usage interne
    * (douchette, pointage comptable, retours) : `document.number` est déjà
    * imprimé en clair sur le document, ce code ne fait qu'en faciliter la
-   * relecture par scan. Jamais bloquant, comme `recupererLogo` ci-dessus.
+   * relecture par scan. Jamais bloquant, comme `recupererImageDistante`
+   * ci-dessus.
    */
   private async genererCodeBarres(numero: string): Promise<Buffer | null> {
     try {
@@ -488,7 +516,7 @@ export class DocumentsService {
     }
   }
 
-  private async recupererLogo(url: string | null): Promise<Buffer | null> {
+  private async recupererImageDistante(url: string | null): Promise<Buffer | null> {
     if (!url) return null;
     try {
       const controleur = new AbortController();

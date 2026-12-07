@@ -199,6 +199,13 @@ function CommandesContent() {
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState<string | null>(null);
   const [enCours, setEnCours] = useState<string | null>(null);
+  // Signature électronique (7 déc. 2026) — réglage de page, lu au moment de
+  // chaque envoi par partagerFactureWhatsapp ci-dessous : plus pratique
+  // qu'une case à cocher par commande pour un geste répété plusieurs fois
+  // par jour, tout en restant un choix explicite (jamais déduit de la seule
+  // présence d'une signature en Paramètres — voir
+  // CommercialDocument.signatureIncluse côté API).
+  const [inclureSignature, setInclureSignature] = useState(false);
   const [litigeOuvertPour, setLitigeOuvertPour] = useState<string | null>(null);
   const [motifLitige, setMotifLitige] = useState("");
   // "Décharger" un article (4 déc. 2026) — clé composite shopOrderId:lineId
@@ -438,7 +445,7 @@ function CommandesContent() {
     try {
       const document = await api.post<{ id: string }>(
         `/shops/${currentShop!.id}/documents/shop-order/${so.id}`,
-        { type: "INVOICE_INTERNAL" },
+        { type: "INVOICE_INTERNAL", inclureSignature },
       );
       const lienFacture = construireUrlPdfPublique(document.id);
       const nomClient = so.order.buyer?.fullName ?? t("gcmd_acheteurFallback");
@@ -459,9 +466,19 @@ function CommandesContent() {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
         <h1 className={styles.titre}>{t("gcmd_titre")}</h1>
-        <button className={styles.boutonAction} onClick={exporter} disabled={exportEnCours}>
-          {exportEnCours ? "…" : t("fact_exporterExcel")}
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "16px", flexWrap: "wrap" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem" }}>
+            <input
+              type="checkbox"
+              checked={inclureSignature}
+              onChange={(e) => setInclureSignature(e.target.checked)}
+            />
+            <span>{t("gcmd_inclureSignature")}</span>
+          </label>
+          <button className={styles.boutonAction} onClick={exporter} disabled={exportEnCours}>
+            {exportEnCours ? "…" : t("fact_exporterExcel")}
+          </button>
+        </div>
       </div>
       {erreur && <div className={styles.erreur}>{erreur}</div>}
 

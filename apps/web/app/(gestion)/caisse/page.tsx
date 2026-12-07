@@ -100,6 +100,10 @@ function CaisseContent() {
   const [clientNom, setClientNom] = useState("");
   const [clientTelephone, setClientTelephone] = useState("");
   const [typeDocument, setTypeDocument] = useState<string>("TICKET");
+  // Signature électronique (7 déc. 2026) — choix explicite à chaque vente,
+  // jamais déduit automatiquement de la présence d'une signature en
+  // Paramètres (voir CommercialDocument.signatureIncluse côté API).
+  const [inclureSignature, setInclureSignature] = useState(false);
   const [homologationConfirmee, setHomologationConfirmee] = useState(false);
   const [enCours, setEnCours] = useState(false);
   const [erreurVente, setErreurVente] = useState<string | null>(null);
@@ -357,7 +361,7 @@ function CaisseContent() {
       try {
         const document = await api.post<{ id: string }>(
           `/shops/${currentShop.id}/documents/pos-sale/${vente.id}`,
-          { type: typeDocument },
+          { type: typeDocument, inclureSignature },
         );
         setDernierTicket({ shopId: currentShop.id, documentId: document.id });
         if (contactPourPartage.telephone) {
@@ -731,6 +735,15 @@ function CaisseContent() {
                   ))}
                 </select>
               </div>
+
+              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.85rem", marginTop: 4 }}>
+                <input
+                  type="checkbox"
+                  checked={inclureSignature}
+                  onChange={(e) => setInclureSignature(e.target.checked)}
+                />
+                <span>{t("caisse_inclureSignature")}</span>
+              </label>
 
               {erreurVente && <div className={styles.erreur}>{erreurVente}</div>}
               {confirmation && (

@@ -28,8 +28,12 @@ export class DocumentsController {
     @Param("shopId") shopId: string,
     @Param("posSaleId") posSaleId: string,
     @Body("type") type: DocumentType,
+    // Signature électronique (7 déc. 2026) — choix explicite à chaque
+    // génération, jamais déduit automatiquement de la présence d'une image
+    // en Paramètres (voir CommercialDocument.signatureIncluse).
+    @Body("inclureSignature") inclureSignature?: boolean,
   ) {
-    return this.documentsService.generateForPosSale(shopId, posSaleId, type);
+    return this.documentsService.generateForPosSale(shopId, posSaleId, type, Boolean(inclureSignature));
   }
 
   @Post("shop-order/:shopOrderId")
@@ -37,8 +41,9 @@ export class DocumentsController {
     @Param("shopId") shopId: string,
     @Param("shopOrderId") shopOrderId: string,
     @Body("type") type: DocumentType,
+    @Body("inclureSignature") inclureSignature?: boolean,
   ) {
-    return this.documentsService.generateForShopOrder(shopId, shopOrderId, type);
+    return this.documentsService.generateForShopOrder(shopId, shopOrderId, type, Boolean(inclureSignature));
   }
 
   @Get(":documentId/pdf")

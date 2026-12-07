@@ -78,6 +78,17 @@ export interface DonneesDocumentPdf {
   shopHeaderNote?: string | null;
   shopFooterNote?: string | null;
   /**
+   * Signature électronique de la boutique (7 déc. 2026) — `signatureImage`
+   * n'est fourni que si CE document précis a été généré avec le choix
+   * explicite de l'inclure (voir documents.service.ts::rendrerDocumentCharge
+   * et CommercialDocument.signatureIncluse) : jamais déduit de la simple
+   * présence d'une image en Paramètres. Même principe non-bloquant que
+   * `shopLogo` : une image illisible n'empêche jamais la génération du
+   * document.
+   */
+  signatureImage?: Buffer | null;
+  signatureLabel?: string | null;
+  /**
    * Coordonnées officielles ELEGANZ (Centre de pilotage, section "Paramètres
    * plateforme") — affichées dans la signature fixe en bas de chaque
    * document, en plus de l'identité de la boutique ci-dessus.
@@ -306,6 +317,27 @@ export function renderDocumentPdf(donnees: DonneesDocumentPdf): PDFKit.PDFDocume
   if (donnees.shopFooterNote) {
     doc.moveDown(0.5);
     doc.font("Helvetica").fontSize(7.5).text(donnees.shopFooterNote, { align: "center" });
+  }
+
+  // Signature électronique de la boutique (7 déc. 2026) — fin du contenu
+  // propre à la boutique, juste avant le texte d'homologation et la
+  // signature fixe de la plateforme plus bas (jamais mélangées : celle-ci
+  // est celle du vendeur, l'autre est celle d'ELEGANZ).
+  if (donnees.signatureImage) {
+    try {
+      doc.moveDown(0.6);
+      const largeurSignature = 80;
+      doc.image(donnees.signatureImage, (LARGEUR_TICKET - largeurSignature) / 2, undefined, {
+        width: largeurSignature,
+      });
+      if (donnees.signatureLabel) {
+        doc.moveDown(0.1);
+        doc.font("Helvetica-Oblique").fontSize(7).text(donnees.signatureLabel, { align: "center" });
+      }
+    } catch {
+      // Signature illisible (format non supporté, fichier corrompu...) —
+      // jamais bloquant, même principe que le logo plus haut.
+    }
   }
 
   doc.moveDown(0.8);

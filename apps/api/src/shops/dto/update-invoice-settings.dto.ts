@@ -58,4 +58,19 @@ export class UpdateInvoiceSettingsDto {
   @IsOptional()
   @IsBoolean()
   normalisationAutoDeclaree?: boolean;
+
+  // Signature électronique (7 déc. 2026) — même convention d'effacement par
+  // chaîne vide que invoiceLogoUrl ci-dessus. Voir Shop.signatureImageUrl
+  // dans schema.prisma.
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  @ValidateIf((o) => !!o.signatureImageUrl)
+  @IsUrl({}, { message: "La signature doit être une URL valide (https://...)." })
+  signatureImageUrl?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  signatureLabel?: string;
 }
