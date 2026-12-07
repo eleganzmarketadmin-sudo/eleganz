@@ -87,6 +87,12 @@ function PartenaireShellInterne({ children }: { children: React.ReactNode }) {
     { href: "/partenaire/panier", label: t("pshell_nav_panier"), icone: "🧺" },
     { href: "/partenaire/commandes", label: t("pshell_nav_commandes"), icone: "📦" },
     { href: "/partenaire/messagerie", label: t("nav_messagerie"), icone: "💬" },
+    // "Mon compte" (7 déc. 2026, retour propriétaire — le mot de passe
+    // appartient au partenaire, pas à la boutique qui l'a créé) : voir
+    // profil/page.tsx, seul endroit du portail où le partenaire peut
+    // désormais changer lui-même ce mot de passe. market_monCompte : même clé
+    // partagée que ComptableShell.tsx, pas une clé propre à ce portail.
+    { href: "/partenaire/profil", label: t("market_monCompte"), icone: "👤" },
   ];
 
   const lienActifMobile = LIENS.find((l) => pathname === l.href);

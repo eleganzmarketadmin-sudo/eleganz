@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useAuth } from "../../lib/auth";
 import { ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
@@ -13,10 +14,20 @@ import styles from "./page.module.css";
 // partenaire n'existe que si SA boutique l'a créé depuis Gestion →
 // Partenaires (voir (gestion)/partenaires/page.tsx), jamais par
 // auto-inscription — voir le commentaire sur UserRole.SHOP_PARTNER dans
-// schema.prisma. Pas de lien "mot de passe oublié" non plus : seule la
-// boutique peut réinitialiser ce mot de passe (PartnersController), donc un
-// partenaire qui l'a perdu doit la contacter directement, pas passer par le
-// circuit self-service générique.
+// schema.prisma.
+//
+// Lien "mot de passe oublié" (7 déc. 2026, retour propriétaire — "le mot de
+// passe est la propriété du partenaire quoi que créé par la boutique") :
+// initialement absent ici, par choix délibéré ("seule la boutique peut
+// réinitialiser ce mot de passe, un partenaire qui l'a perdu doit la
+// contacter directement") — revu le même jour, ce choix forçait le
+// partenaire à dépendre de sa boutique pour le moindre oubli. Le circuit
+// self-service générique (/mot-de-passe-oublie, PasswordResetService)
+// n'a JAMAIS eu de restriction de rôle côté API — seul ce lien manquait ici
+// pour le rendre accessible, exactement comme pour les autres espaces (voir
+// livreur/connexion/page.tsx). Voir aussi partenaire/profil/page.tsx, qui
+// couvre l'autre moitié du problème : changer ce mot de passe une fois
+// connecté, sans attendre de l'avoir perdu.
 export default function ConnexionPartenairePage() {
   const { login } = useAuth();
   const { t } = useLocale();
@@ -80,7 +91,10 @@ export default function ConnexionPartenairePage() {
           <button className={styles.bouton} type="submit" disabled={enCours}>
             {enCours ? t("pconnexion_enCours") : t("compte_seConnecter")}
           </button>
-          <p style={{ marginTop: "12px", fontSize: "0.875rem", color: "var(--color-texte-muted)" }}>
+          <p style={{ marginTop: "12px", fontSize: "0.875rem" }}>
+            <Link href="/mot-de-passe-oublie">{t("compte_motDePasseOublie")}</Link>
+          </p>
+          <p style={{ marginTop: "8px", fontSize: "0.875rem", color: "var(--color-texte-muted)" }}>
             {t("pconnexion_identifiantsNote")}
           </p>
         </form>
