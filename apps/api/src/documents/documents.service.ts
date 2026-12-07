@@ -67,6 +67,11 @@ const DOCUMENT_INCLUDE_POUR_PDF = {
       fiscalJurisdiction: true,
       fiscalRegime: true,
       fiscalVatRegistered: true,
+      // RCCM + taux de TVA (7 déc. 2026) — voir rendrerDocumentCharge
+      // ci-dessous pour la condition d'affichage, découplée de
+      // normalisationAutoDeclaree.
+      fiscalRccm: true,
+      fiscalVatRate: true,
     },
   },
   posSale: {
@@ -91,6 +96,25 @@ const DOCUMENT_INCLUDE_POUR_PDF = {
 type DocumentAvecRelationsPourPdf = Prisma.CommercialDocumentGetPayload<{
   include: typeof DOCUMENT_INCLUDE_POUR_PDF;
 }>;
+
+// Vrai dès qu'au moins une information fiscale/juridique a été réellement
+// renseignée par la boutique (7 déc. 2026) — détermine si le bloc d'identité
+// fiscale s'affiche sur ses documents, indépendamment de
+// `normalisationAutoDeclaree` (voir rendrerDocumentCharge ci-dessous). Un
+// taux de TVA sans l'interrupteur `fiscalVatRegistered` ne compte pas : la
+// boutique doit avoir explicitement déclaré y être assujettie.
+function possedeInfosFiscales(shop: DocumentAvecRelationsPourPdf["shop"]): boolean {
+  return Boolean(
+    shop.fiscalLegalName ||
+      shop.fiscalLegalForm ||
+      shop.fiscalIdNumber ||
+      shop.fiscalRccm ||
+      shop.fiscalAddress ||
+      shop.fiscalJurisdiction ||
+      shop.fiscalRegime ||
+      (shop.fiscalVatRegistered && shop.fiscalVatRate != null),
+  );
+}
 
 @Injectable()
 export class DocumentsService {
@@ -326,21 +350,30 @@ export class DocumentsService {
       platformWebsite: parametresPlateforme.website,
       platformSupportEmail: parametresPlateforme.supportEmail,
       platformSupportPhone: parametresPlateforme.supportPhone,
-      // Présentation normalisée auto-déclarée (14 nov. 2026, voir
-      // Shop.normalisationAutoDeclaree) — n'imprime le bloc d'identité
-      // fiscale que si la boutique a elle-même activé ce réglage ; jamais
-      // affiché par défaut, et jamais présenté comme une homologation DGI
-      // confirmée (voir le texte rendu dans pdf-renderer.ts).
+      // `normalisationAutoDeclaree` continue de ne piloter QUE le texte de
+      // bas de page (voir pdf-renderer.ts) — jamais présenté comme une
+      // homologation DGI confirmée (docs/COMPLIANCE_FACTURE_NORMALISEE.md).
       normalisationAutoDeclaree: document.shop.normalisationAutoDeclaree,
-      identiteFiscale: document.shop.normalisationAutoDeclaree
+      // Bloc d'identité fiscale / TVA (7 déc. 2026, demande : "afficher
+      // également les infos fiscales pour ceux les ayant enregistrés") —
+      // DÉCOUPLÉ de `normalisationAutoDeclaree` : ce réglage-là ne concerne
+      // que la présentation normalisée complète façon DGI (voir son
+      // commentaire dans schema.prisma), alors qu'afficher le RCCM/NIF/TVA
+      // qu'une boutique a renseignés est une simple information
+      // professionnelle, indépendante de toute démarche d'homologation.
+      // N'affiche le bloc que si la boutique a RÉELLEMENT renseigné quelque
+      // chose — jamais de ligne vide, jamais de donnée déduite.
+      identiteFiscale: possedeInfosFiscales(document.shop)
         ? {
             fiscalLegalName: document.shop.fiscalLegalName,
             fiscalLegalForm: document.shop.fiscalLegalForm,
             fiscalIdNumber: document.shop.fiscalIdNumber,
+            fiscalRccm: document.shop.fiscalRccm,
             fiscalAddress: document.shop.fiscalAddress,
             fiscalJurisdiction: document.shop.fiscalJurisdiction,
             fiscalRegime: document.shop.fiscalRegime,
             fiscalVatRegistered: document.shop.fiscalVatRegistered,
+            fiscalVatRate: document.shop.fiscalVatRate ? Number(document.shop.fiscalVatRate) : null,
           }
         : null,
     };

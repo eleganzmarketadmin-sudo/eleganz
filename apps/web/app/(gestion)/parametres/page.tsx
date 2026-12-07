@@ -53,6 +53,11 @@ interface IdentiteFiscale {
   fiscalRegime: string | null;
   fiscalExercice: string | null;
   fiscalVatRegistered: boolean;
+  // RCCM + taux de TVA (7 déc. 2026, demande : "afficher également les
+  // infos fiscales pour ceux les ayant enregistrés") — voir le commentaire
+  // de Shop.fiscalRccm/fiscalVatRate dans schema.prisma.
+  fiscalRccm: string | null;
+  fiscalVatRate: number | null;
 }
 
 interface Compte {
@@ -788,6 +793,8 @@ function ParametresContent() {
         fiscalRegime: (form.get("fiscalRegime") as string) || undefined,
         fiscalExercice: (form.get("fiscalExercice") as string) || undefined,
         fiscalVatRegistered: form.get("fiscalVatRegistered") === "on",
+        fiscalRccm: (form.get("fiscalRccm") as string) || undefined,
+        fiscalVatRate: form.get("fiscalVatRate") ? Number(form.get("fiscalVatRate")) : undefined,
       };
       await api.patch(`/shops/${currentShop.id}/finance/fiscal-identity`, miseAJour);
       setIdentiteFiscale((prev) => ({
@@ -799,6 +806,8 @@ function ParametresContent() {
         fiscalRegime: miseAJour.fiscalRegime ?? prev?.fiscalRegime ?? null,
         fiscalExercice: miseAJour.fiscalExercice ?? prev?.fiscalExercice ?? null,
         fiscalVatRegistered: miseAJour.fiscalVatRegistered,
+        fiscalRccm: miseAJour.fiscalRccm ?? prev?.fiscalRccm ?? null,
+        fiscalVatRate: miseAJour.fiscalVatRate ?? prev?.fiscalVatRate ?? null,
       }));
       setConfirmationIdentiteFiscale(t("rfi_infosEnregistrees"));
     } catch (err) {
@@ -1133,6 +1142,10 @@ function ParametresContent() {
               <input id="fiscalIdNumber" name="fiscalIdNumber" defaultValue={identiteFiscale?.fiscalIdNumber ?? ""} />
             </div>
             <div className={styles.champ}>
+              <label htmlFor="fiscalRccm">{t("rfi_numeroRccm")}</label>
+              <input id="fiscalRccm" name="fiscalRccm" defaultValue={identiteFiscale?.fiscalRccm ?? ""} />
+            </div>
+            <div className={styles.champ}>
               <label htmlFor="fiscalAddress">{t("rfi_adresseFiscale")}</label>
               <input id="fiscalAddress" name="fiscalAddress" defaultValue={identiteFiscale?.fiscalAddress ?? ""} />
             </div>
@@ -1156,6 +1169,22 @@ function ParametresContent() {
                 defaultChecked={identiteFiscale?.fiscalVatRegistered ?? false}
               />
               <label htmlFor="fiscalVatRegistered">{t("rfi_assujettieTva")}</label>
+            </div>
+            <div className={styles.champ}>
+              <label htmlFor="fiscalVatRate">{t("rfi_tauxTva")}</label>
+              <input
+                id="fiscalVatRate"
+                name="fiscalVatRate"
+                type="number"
+                min={0}
+                max={100}
+                step="0.01"
+                placeholder="16"
+                defaultValue={identiteFiscale?.fiscalVatRate ?? ""}
+              />
+              <p className={styles.note} style={{ margin: "4px 0 0" }}>
+                {t("rfi_tauxTvaNote")}
+              </p>
             </div>
             <button className={styles.bouton} type="submit">
               {t("rfi_enregistrerInfos")}

@@ -754,6 +754,19 @@ model Shop {
   fiscalRegime          String?
   fiscalExercice        String? // ex. "01/01-31/12"
   fiscalVatRegistered   Boolean @default(false)
+  // RCCM — Registre du Commerce et du Crédit Mobilier (7 déc. 2026, demande :
+  // "afficher également les infos fiscales pour ceux les ayant enregistrés")
+  // — identifiant distinct de `fiscalIdNumber` (numéro d'identification
+  // fiscale/NIF) : les deux sont des identifiants d'entreprise différents en
+  // RDC, affichés côte à côte sur le document quand renseignés.
+  fiscalRccm String?
+  // Taux de TVA appliqué par la boutique, en pourcentage (ex. 16.00 pour
+  // 16 %) — n'a d'effet sur le document que si `fiscalVatRegistered` est
+  // vrai ET ce taux est renseigné ; jamais de taux inventé ou présumé. Les
+  // prix déjà saisis/vendus restent TTC (toutes taxes comprises) comme
+  // aujourd'hui — ce taux ne fait que décomposer le total déjà affiché en
+  // HT/TVA/TTC sur le document, il ne modifie jamais un prix de vente.
+  fiscalVatRate Decimal? @db.Decimal(5, 2)
 
   // Facture normalisée auto-déclarée par la boutique (14 nov. 2026, demande :
   // "choisir par la boutique elle-même en activant l'utilisation de la

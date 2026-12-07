@@ -122,6 +122,8 @@ export class FinanceService {
         fiscalRegime: true,
         fiscalExercice: true,
         fiscalVatRegistered: true,
+        fiscalRccm: true,
+        fiscalVatRate: true,
       },
     });
   }

@@ -19,18 +19,27 @@ export interface PaiementDocumentPdf {
 /**
  * Identité fiscale et juridique de la boutique (14 nov. 2026, prompt
  * "AJOUTER les identifications fiscales et juridiques de la boutique") —
- * reprend les mêmes champs que le module Finance ("Règles fiscales"), pour
- * affichage uniquement sur le document quand la boutique a activé la
- * présentation normalisée auto-déclarée (`normalisationAutoDeclaree`).
+ * reprend les mêmes champs que le module Finance ("Règles fiscales"). Affiché
+ * dès que la boutique a renseigné au moins une information ici (voir
+ * `possedeInfosFiscales` dans documents.service.ts) — indépendamment de
+ * `normalisationAutoDeclaree`, qui ne pilote plus que le texte de bas de page
+ * (facture normalisée façon DGI vs document interne).
  */
 export interface IdentiteFiscaleDocumentPdf {
   fiscalLegalName?: string | null;
   fiscalLegalForm?: string | null;
   fiscalIdNumber?: string | null;
+  // RCCM — Registre du Commerce et du Crédit Mobilier (7 déc. 2026) :
+  // identifiant distinct de `fiscalIdNumber` (NIF), affiché à part.
+  fiscalRccm?: string | null;
   fiscalAddress?: string | null;
   fiscalJurisdiction?: string | null;
   fiscalRegime?: string | null;
   fiscalVatRegistered?: boolean | null;
+  // Taux de TVA en % (7 déc. 2026) — décompose `totalAmount` (déjà TTC) en
+  // HT/TVA/TTC sur le document quand renseigné ; ne modifie jamais le total
+  // lui-même.
+  fiscalVatRate?: number | null;
 }
 
 export interface DonneesDocumentPdf {
@@ -172,11 +181,13 @@ export function renderDocumentPdf(donnees: DonneesDocumentPdf): PDFKit.PDFDocume
     doc.fontSize(7.5).text(`Tél. ${donnees.shopPhone}`, { align: "center" });
   }
 
-  // Bloc d'identité fiscale — uniquement si la boutique a activé la
-  // présentation normalisée auto-déclarée (14 nov. 2026). Jamais affiché par
-  // défaut, jamais de donnée inventée : uniquement ce que la boutique a
-  // renseigné elle-même dans Paramètres.
-  if (donnees.normalisationAutoDeclaree && donnees.identiteFiscale) {
+  // Bloc d'identité fiscale — affiché dès que la boutique a renseigné au
+  // moins une information fiscale (7 déc. 2026 ; voir le commentaire de
+  // `IdentiteFiscaleDocumentPdf` plus haut : découplé de
+  // `normalisationAutoDeclaree`, qui ne pilote plus que le texte de bas de
+  // page). Jamais affiché par défaut, jamais de donnée inventée :
+  // uniquement ce que la boutique a renseigné elle-même dans Paramètres.
+  if (donnees.identiteFiscale) {
     const fi = donnees.identiteFiscale;
     doc.moveDown(0.2);
     doc.font("Helvetica").fontSize(7);
@@ -184,13 +195,24 @@ export function renderDocumentPdf(donnees: DonneesDocumentPdf): PDFKit.PDFDocume
       .filter((v): v is string => Boolean(v))
       .join(" — ");
     if (ligneRaison) doc.text(ligneRaison, { align: "center" });
-    if (fi.fiscalIdNumber) doc.text(`Id. ${fi.fiscalIdNumber}`, { align: "center" });
+    // RCCM + Id. fiscal côte à côte (7 déc. 2026) — deux identifiants
+    // d'entreprise distincts en RDC, affichés ensemble quand renseignés.
+    const ligneIdentifiants = [
+      fi.fiscalIdNumber ? `Id. fiscal ${fi.fiscalIdNumber}` : null,
+      fi.fiscalRccm ? `RCCM ${fi.fiscalRccm}` : null,
+    ]
+      .filter((v): v is string => Boolean(v))
+      .join(" — ");
+    if (ligneIdentifiants) doc.text(ligneIdentifiants, { align: "center" });
     if (fi.fiscalAddress) doc.text(fi.fiscalAddress, { align: "center" });
     const ligneRegime = [fi.fiscalJurisdiction, fi.fiscalRegime]
       .filter((v): v is string => Boolean(v))
       .join(" — ");
     if (ligneRegime) doc.text(ligneRegime, { align: "center" });
-    if (fi.fiscalVatRegistered) doc.text("Assujetti à la TVA", { align: "center" });
+    // Le taux (s'il est renseigné) est décomposé plus bas, juste avant le
+    // total — cette ligne ne reste nécessaire que si la boutique est
+    // assujettie sans avoir encore précisé son taux.
+    if (fi.fiscalVatRegistered && !fi.fiscalVatRate) doc.text("Assujetti à la TVA", { align: "center" });
   }
 
   doc.moveDown(0.5);
@@ -242,10 +264,32 @@ export function renderDocumentPdf(donnees: DonneesDocumentPdf): PDFKit.PDFDocume
     .stroke();
   doc.moveDown(0.3);
 
+  // Décomposition HT / TVA / TTC (7 déc. 2026, demande : "insérer une
+  // colonne TVA sur les factures pour les boutiques assujetties") — le
+  // format thermique de ce document ne permet pas une vraie colonne par
+  // ligne d'article (voir LARGEUR_TICKET plus haut), donc la TVA est
+  // décomposée ici, sur le total déjà affiché. Les prix vendus restent
+  // TTC comme aujourd'hui : ce bloc ne fait jamais varier `totalAmount`,
+  // il en affiche seulement la décomposition quand un taux est renseigné.
+  const tauxTva = donnees.identiteFiscale?.fiscalVatRegistered ? donnees.identiteFiscale.fiscalVatRate : null;
+  if (tauxTva) {
+    const montantTTC = donnees.totalAmount;
+    const montantHT = montantTTC / (1 + tauxTva / 100);
+    const montantTVA = montantTTC - montantHT;
+    doc.font("Helvetica").fontSize(8);
+    doc
+      .text("Total HT", MARGE, doc.y, { continued: true, width: LARGEUR_TICKET - MARGE * 2 - 70 })
+      .text(formaterMontant(montantHT, donnees.currency), { align: "right" });
+    doc
+      .text(`TVA (${tauxTva}%)`, MARGE, doc.y, { continued: true, width: LARGEUR_TICKET - MARGE * 2 - 70 })
+      .text(formaterMontant(montantTVA, donnees.currency), { align: "right" });
+    doc.moveDown(0.15);
+  }
+
   doc
     .font("Helvetica-Bold")
     .fontSize(10)
-    .text("TOTAL", MARGE, doc.y, { continued: true, width: LARGEUR_TICKET - MARGE * 2 - 70 })
+    .text(tauxTva ? "TOTAL TTC" : "TOTAL", MARGE, doc.y, { continued: true, width: LARGEUR_TICKET - MARGE * 2 - 70 })
     .text(formaterMontant(donnees.totalAmount, donnees.currency), { align: "right" });
 
   if (donnees.payments?.length) {
