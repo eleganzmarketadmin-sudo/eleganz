@@ -34,7 +34,12 @@ interface IdentifiantsGeneres {
   email: string;
   fullName: string;
   contact: string | null;
-  motDePasse: string;
+  // null = compte ELEGANZ existant promu (7 déc. 2026, correctif "promouvoir
+  // un compte existant") : aucun nouveau mot de passe n'a été généré, le
+  // partenaire se connecte avec son mot de passe habituel — voir
+  // PartnersService.create et compteExistantPromu ci-dessous.
+  motDePasse: string | null;
+  compteExistantPromu: boolean;
 }
 
 function PartenairesContent() {
@@ -65,7 +70,14 @@ function PartenairesContent() {
       .catch((err) =>
         setErreur(
           err instanceof ApiError && err.statusCode === 403
-            ? t("gpart_reservePersonnel")
+            ? // Distingue le 403 de rôle (ShopRoles) du 403 de bouquet
+              // (RequiresGestionFeature("partenaires"), 7 déc. 2026, "Ajouter
+              // ces nouvelles fonctionnalités aux bouquets") — seul ce
+              // dernier contient le mot "bouquet" dans le message renvoyé
+              // par ShopMembershipGuard (voir shop-membership.guard.ts).
+              err.message.includes("bouquet")
+              ? t("gpart_fonctionnaliteNonIncluse")
+              : t("gpart_reservePersonnel")
             : err instanceof Error
               ? err.message
               : t("cmd_erreurGenerique"),
@@ -84,24 +96,26 @@ function PartenairesContent() {
     setConfirmation(null);
     setIdentifiants(null);
     try {
-      const resultat = await api.post<{ partenaire: ShopPartner; motDePasseTemporaire: string }>(
-        `/shops/${currentShop.id}/partners`,
-        {
-          fullName,
-          email,
-          phone: phone || undefined,
-          whatsapp: whatsapp || undefined,
-          companyName: companyName || undefined,
-          nature,
-          paymentTermsDays: paymentTermsDays ? Number(paymentTermsDays) : undefined,
-          notes: notes || undefined,
-        },
-      );
+      const resultat = await api.post<{
+        partenaire: ShopPartner;
+        motDePasseTemporaire: string | null;
+        compteExistantPromu: boolean;
+      }>(`/shops/${currentShop.id}/partners`, {
+        fullName,
+        email,
+        phone: phone || undefined,
+        whatsapp: whatsapp || undefined,
+        companyName: companyName || undefined,
+        nature,
+        paymentTermsDays: paymentTermsDays ? Number(paymentTermsDays) : undefined,
+        notes: notes || undefined,
+      });
       setIdentifiants({
         email,
         fullName,
         contact: whatsapp || phone || null,
         motDePasse: resultat.motDePasseTemporaire,
+        compteExistantPromu: resultat.compteExistantPromu,
       });
       setFullName("");
       setEmail("");
@@ -159,6 +173,7 @@ function PartenairesContent() {
           fullName: p.user.fullName,
           contact: p.whatsapp || p.phone || null,
           motDePasse: resultat.motDePasseTemporaire,
+          compteExistantPromu: false,
         });
       }
     } catch (err) {
@@ -169,11 +184,19 @@ function PartenairesContent() {
   function partagerParWhatsapp() {
     if (!identifiants?.contact) return;
     const fenetre = window.open("", "_blank");
-    const message = t("gpart_messageWhatsapp")
-      .replace("{nom}", identifiants.fullName)
-      .replace("{email}", identifiants.email)
-      .replace("{motDePasse}", identifiants.motDePasse)
-      .replace("{lien}", `${window.location.origin}/partenaire/connexion`);
+    // Compte existant promu (7 déc. 2026) : pas de mot de passe à transmettre,
+    // message dédié sans placeholder {motDePasse} — voir
+    // gpart_messageWhatsappPromu.
+    const message = identifiants.compteExistantPromu
+      ? t("gpart_messageWhatsappPromu")
+          .replace("{nom}", identifiants.fullName)
+          .replace("{email}", identifiants.email)
+          .replace("{lien}", `${window.location.origin}/partenaire/connexion`)
+      : t("gpart_messageWhatsapp")
+          .replace("{nom}", identifiants.fullName)
+          .replace("{email}", identifiants.email)
+          .replace("{motDePasse}", identifiants.motDePasse ?? "")
+          .replace("{lien}", `${window.location.origin}/partenaire/connexion`);
     ouvrirPartageWhatsapp(fenetre, identifiants.contact, message);
   }
 
@@ -186,15 +209,23 @@ function PartenairesContent() {
       {identifiants && (
         <div className={styles.identifiants}>
           <p>
-            <strong>{t("gpart_identifiantsTitre")}</strong>
+            <strong>
+              {identifiants.compteExistantPromu ? t("gpart_compteExistantPromuTitre") : t("gpart_identifiantsTitre")}
+            </strong>
           </p>
           <p>
             {t("gpart_identifiantsEmail")} <code>{identifiants.email}</code>
           </p>
-          <p>
-            {t("gpart_identifiantsMotDePasse")} <code>{identifiants.motDePasse}</code>
-          </p>
-          <p style={{ fontSize: "0.875rem", color: "#555" }}>{t("gpart_identifiantsNote")}</p>
+          {identifiants.motDePasse ? (
+            <>
+              <p>
+                {t("gpart_identifiantsMotDePasse")} <code>{identifiants.motDePasse}</code>
+              </p>
+              <p style={{ fontSize: "0.875rem", color: "#555" }}>{t("gpart_identifiantsNote")}</p>
+            </>
+          ) : (
+            <p style={{ fontSize: "0.875rem", color: "#555" }}>{t("gpart_compteExistantPromuNote")}</p>
+          )}
           {identifiants.contact && (
             <button className={styles.bouton} onClick={partagerParWhatsapp} style={{ marginTop: "8px" }}>
               {t("gpart_partagerWhatsapp")}

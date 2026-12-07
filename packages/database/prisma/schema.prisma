@@ -341,15 +341,22 @@ enum UserRole {
   // Partenaire d'affaires d'une boutique (7 déc. 2026, 4ᵉ volet — "créer les
   // partenaires d'affaires (acheteur, entreprise) qui peuvent se connecter
   // après être homologués ou promus par la boutique"). Contrairement à
-  // INSTITUTION_STAFF/SHOP_STAFF ci-dessus, ce compte N'EXISTE PAS avant
-  // d'être créé : la boutique le crée elle-même directement (fiche + mot de
-  // passe généré), exactement comme elle le fait déjà pour ShopDriver, sauf
-  // qu'ici il s'agit d'un véritable compte ELEGANZ avec connexion — voir
-  // ShopPartner et PartnersService.create. Écart assumé par rapport à la
-  // règle "l'utilisateur doit déjà avoir un compte" posée ailleurs
-  // (ShopsService.inviteStaff) : un partenaire potentiel (acheteur/
+  // INSTITUTION_STAFF/SHOP_STAFF ci-dessus, ce compte peut ne PAS exister
+  // avant la création : la boutique le crée elle-même directement (fiche +
+  // mot de passe généré), exactement comme elle le fait déjà pour
+  // ShopDriver, sauf qu'ici il s'agit d'un véritable compte ELEGANZ avec
+  // connexion — voir ShopPartner et PartnersService.create. Écart assumé
+  // par rapport à la règle "l'utilisateur doit déjà avoir un compte" posée
+  // ailleurs (ShopsService.inviteStaff) : un partenaire potentiel (acheteur/
   // entreprise) n'a souvent aucun compte ELEGANZ préalable, contrairement à
   // un collaborateur ou une institution déjà dans l'écosystème.
+  // Complément du 7 déc. 2026 (correctif "promouvoir un compte existant") :
+  // si l'email correspond à un compte BUYER déjà existant (l'acheteur
+  // Marketplace "ordinaire"), PartnersService.create le PROMEUT en
+  // SHOP_PARTNER au lieu de refuser — ce compte garde son identité et son
+  // mot de passe, il gagne seulement l'accès partenaire. Tout autre rôle
+  // existant (déjà staff/livreur/institution/admin, ou déjà partenaire
+  // d'une autre boutique — @unique sur ShopPartner.userId) reste refusé.
   SHOP_PARTNER
   ADMIN_SUPER
   ADMIN_SALES

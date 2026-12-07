@@ -67,6 +67,18 @@ const BOUQUETS_GESTION_DE_DEPART: Array<{
     // les bouquets déjà créés en production.
     stockCmv: boolean;
     paiementEchelonneBouquet: boolean;
+    // Ajoutée le 7 déc. 2026 (demande propriétaire : "Ajouter ces nouvelles
+    // fonctionnalités aux bouquets", au sujet du module Partenaires d'affaires
+    // — création/gestion des comptes partenaires depuis le Centre de
+    // pilotage). Réservée à Pro et plus, même logique que stockCmv/
+    // paiementEchelonneBouquet ci-dessus — voir
+    // ensurePartenairesSurBouquetsExistants() ci-dessous pour les bouquets
+    // déjà créés en production. Ne gate QUE le CRUD côté boutique
+    // (PartnersController) : le portail du partenaire lui-même
+    // (PartnerPortalController) reste volontairement non gaté, pour qu'un
+    // partenaire déjà actif ne perde jamais l'accès à sa commande/messagerie
+    // si la boutique change de bouquet par la suite.
+    partenaires: boolean;
     // Remise (%) sur le prix catalogue de tout achat Boost (27 nov. 2026,
     // refonte ELEGANZ BOOST, section 6 de la proposition adaptée à
     // l'absence de portefeuille de crédits — voir BoostService.acheter) —
@@ -96,6 +108,7 @@ const BOUQUETS_GESTION_DE_DEPART: Array<{
       rapportAnnuel: false,
       stockCmv: false,
       paiementEchelonneBouquet: false,
+      partenaires: false,
       remiseBoostPct: 0,
       maxEquipe: 2,
     },
@@ -120,6 +133,7 @@ const BOUQUETS_GESTION_DE_DEPART: Array<{
       rapportAnnuel: true,
       stockCmv: true,
       paiementEchelonneBouquet: true,
+      partenaires: true,
       remiseBoostPct: 5,
       maxEquipe: 10,
     },
@@ -147,6 +161,7 @@ const BOUQUETS_GESTION_DE_DEPART: Array<{
       rapportAnnuel: true,
       stockCmv: true,
       paiementEchelonneBouquet: true,
+      partenaires: true,
       remiseBoostPct: 10,
       maxEquipe: null,
     },
@@ -177,6 +192,7 @@ const BOUQUETS_GESTION_DE_DEPART: Array<{
       rapportAnnuel: true,
       stockCmv: true,
       paiementEchelonneBouquet: true,
+      partenaires: true,
       remiseBoostPct: 15,
       maxEquipe: null,
     },
@@ -210,6 +226,7 @@ export class SubscriptionPlansService implements OnModuleInit {
       await this.ensureComptabiliteSyscohadaSurPremiumExistant();
       await this.ensureFonctionnalitesFinanceDetailleesSurBouquetsExistants();
       await this.ensureStockEtBoostSurBouquetsExistants();
+      await this.ensurePartenairesSurBouquetsExistants();
     } catch (err) {
       this.logger.error("Échec du seed des bouquets Gestion au démarrage", err);
     }
@@ -371,6 +388,39 @@ export class SubscriptionPlansService implements OnModuleInit {
       this.logger.log(
         `${nombreMisAJour} bouquet(s) Gestion mis à jour avec les clés stockCmv/paiementEchelonneBouquet/remiseBoostPct.`,
       );
+    }
+  }
+
+  /**
+   * Migration ciblée du 7 déc. 2026 (demande propriétaire : "Ajouter ces
+   * nouvelles fonctionnalités aux bouquets", au sujet du module Partenaires
+   * d'affaires) — pour TOUT bouquet Gestion déjà en production (même
+   * modifié depuis /admin/tarifs, même créé avant ce chantier), ajoute la
+   * clé `partenaires` si elle est ABSENTE de son `featuresJson`. Même
+   * principe de fusion ciblée que ensureStockEtBoostSurBouquetsExistants
+   * ci-dessus : une clé déjà présente (donc déjà choisie par
+   * l'administrateur) n'est JAMAIS réécrite. Réservée à Pro et plus — on se
+   * fie au NOM du bouquet, aucune clé existante ne portant déjà cette
+   * distinction.
+   */
+  private async ensurePartenairesSurBouquetsExistants() {
+    const bouquets = await this.prisma.subscriptionPlan.findMany({
+      where: { category: PlanCategory.GESTION },
+    });
+    let nombreMisAJour = 0;
+    for (const bouquet of bouquets) {
+      const features = (bouquet.featuresJson ?? {}) as Record<string, unknown>;
+      if (features.partenaires !== undefined) continue;
+      const estStarter = bouquet.name === "Starter";
+
+      await this.prisma.subscriptionPlan.update({
+        where: { id: bouquet.id },
+        data: { featuresJson: { ...features, partenaires: !estStarter } as Prisma.InputJsonValue },
+      });
+      nombreMisAJour++;
+    }
+    if (nombreMisAJour > 0) {
+      this.logger.log(`${nombreMisAJour} bouquet(s) Gestion mis à jour avec la clé partenaires.`);
     }
   }
 

@@ -46,17 +46,52 @@ export class PartnersService {
    * passe généré (jamais stocké en clair, renvoyé UNE SEULE fois dans la
    * réponse — même convention que AdminUsersService.resetPassword) pour que
    * la boutique le transmette elle-même (ex. par WhatsApp) à son partenaire.
-   * Si l'email correspond déjà à un compte ELEGANZ, la création est refusée
-   * plutôt que de réutiliser ce compte : rattacher un compte existant à un
-   * rôle qu'il n'a pas choisi (et dont on ne connaît pas le mot de passe)
-   * dépasserait le périmètre de cette première version.
+   *
+   * PROMOTION d'un compte existant (7 déc. 2026, retour propriétaire :
+   * "quand on veut promouvoir un compte comme partenaire on reçoit le
+   * message... cette adresse email a déjà un compte dans eleganz") —
+   * remplace le refus systématique de la version précédente. Seul un compte
+   * BUYER (acheteur Marketplace "ordinaire", le rôle par défaut qui ne porte
+   * aucun accès privilégié à protéger — voir UserRole) peut être promu :
+   * son rôle passe à SHOP_PARTNER et une fiche ShopPartner est créée en
+   * réutilisant tel quel son identité existante (fullName/email/mot de
+   * passe), JAMAIS les valeurs du formulaire ni un nouveau mot de passe —
+   * la personne garde son compte, ses accès Marketplace et son mot de passe
+   * habituels, elle gagne seulement l'accès partenaire de cette boutique.
+   * `dto.phone` ci-dessous n'écrit que la coordonnée commerciale propre à
+   * CETTE relation boutique-partenaire (ShopPartner.phone), jamais
+   * User.phone. Tout autre rôle existant (déjà propriétaire/staff d'une
+   * boutique, livreur, institution, déjà partenaire d'une autre boutique,
+   * admin) garde un accès qu'on ne peut pas silencieusement remplacer : la
+   * création reste refusée, avec un message qui nomme la raison exacte
+   * plutôt que le message générique d'avant.
    */
   async create(shopId: string, dto: CreateShopPartnerDto) {
     const existant = await this.prisma.user.findFirst({ where: { email: dto.email } });
+
     if (existant) {
-      throw new ConflictException(
-        "Un compte ELEGANZ existe déjà avec cet email — contactez le support ELEGANZ pour rattacher ce compte à votre boutique.",
-      );
+      if (existant.role !== UserRole.BUYER) {
+        throw new ConflictException(this.messageRefusPromotion(existant.role));
+      }
+
+      const partenaire = await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: existant.id }, data: { role: UserRole.SHOP_PARTNER } });
+        return tx.shopPartner.create({
+          data: {
+            shopId,
+            userId: existant.id,
+            companyName: dto.companyName,
+            nature: dto.nature,
+            phone: dto.phone,
+            whatsapp: dto.whatsapp,
+            paymentTermsDays: dto.paymentTermsDays,
+            notes: dto.notes,
+          },
+          select: SELECTION_PARTENAIRE,
+        });
+      });
+
+      return { partenaire, motDePasseTemporaire: null, compteExistantPromu: true };
     }
 
     const motDePasse = crypto.randomBytes(6).toString("base64url");
@@ -87,7 +122,31 @@ export class PartnersService {
       });
     });
 
-    return { partenaire, motDePasseTemporaire: motDePasse };
+    return { partenaire, motDePasseTemporaire: motDePasse, compteExistantPromu: false };
+  }
+
+  /**
+   * Message de refus de promotion, par rôle existant — nomme la raison
+   * exacte plutôt que le message générique d'avant ce correctif (7 déc.
+   * 2026). SHOP_PARTNER est un cas à part : `ShopPartner.userId` étant
+   * `@unique` (décision verrouillée "un compte partenaire par boutique"),
+   * ce rôle signifie toujours que le compte est déjà partenaire d'une autre
+   * boutique (jamais celle-ci, sinon `update()` aurait été utilisé).
+   */
+  private messageRefusPromotion(role: UserRole): string {
+    switch (role) {
+      case UserRole.SHOP_OWNER:
+      case UserRole.SHOP_STAFF:
+        return "Un compte ELEGANZ existe déjà avec cet email, en tant que propriétaire ou membre d'équipe d'une boutique — impossible de le promouvoir partenaire sans lui faire perdre cet accès. Contactez le support ELEGANZ pour étudier ce cas.";
+      case UserRole.DRIVER:
+        return "Un compte ELEGANZ existe déjà avec cet email, en tant que livreur — impossible de le promouvoir partenaire sans lui faire perdre cet accès. Contactez le support ELEGANZ pour étudier ce cas.";
+      case UserRole.INSTITUTION_STAFF:
+        return "Un compte ELEGANZ existe déjà avec cet email, en tant que membre d'une institution financière partenaire — impossible de le promouvoir partenaire sans lui faire perdre cet accès. Contactez le support ELEGANZ pour étudier ce cas.";
+      case UserRole.SHOP_PARTNER:
+        return "Un compte ELEGANZ existe déjà avec cet email, déjà partenaire d'affaires d'une autre boutique — un même compte ne peut être partenaire que d'une seule boutique à la fois. Contactez le support ELEGANZ pour étudier ce cas.";
+      default:
+        return "Un compte ELEGANZ existe déjà avec cet email, avec un rôle qui ne peut pas être promu automatiquement en partenaire. Contactez le support ELEGANZ pour étudier ce cas.";
+    }
   }
 
   async update(shopId: string, partnerId: string, dto: UpdateShopPartnerDto) {

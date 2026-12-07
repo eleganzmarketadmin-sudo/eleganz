@@ -66,6 +66,7 @@ const CLES_FONCTIONNALITES_GESTION: { cle: string; cleTrad: string }[] = [
   { cle: "variantesProduits", cleTrad: "admtarifs_gestion_variantesProduits" },
   { cle: "exportExcelPdf", cleTrad: "admtarifs_gestion_exportExcelPdf" },
   { cle: "comptabiliteSyscohada", cleTrad: "admtarifs_gestion_comptabiliteSyscohada" },
+  { cle: "partenaires", cleTrad: "admtarifs_gestion_partenaires" },
 ];
 
 function LignePlan({ plan, onChange }: { plan: Plan; onChange: () => void }) {
