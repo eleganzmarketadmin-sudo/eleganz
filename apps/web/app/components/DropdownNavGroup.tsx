@@ -75,7 +75,15 @@ export function DropdownNavGroup({
         onClick={() => setOuvert((v) => !v)}
       >
         <span className={styles.libelle}>{label}</span>
-        <span className={styles.chevron} aria-hidden="true">
+        {/* Rotation du chevron quand ouvert (8 déc. 2026) — signal utile
+            devenu nécessaire sur téléphone depuis que le panneau s'ouvre EN
+            LIGNE à ce point de rupture (voir .panneau ci-dessous) plutôt
+            qu'en survol flottant : sa seule présence ne suffit plus à
+            signaler visuellement l'état déplié, contrairement à l'ancien
+            panneau flottant qui apparaissait par-dessus le contenu. Sans
+            effet desktop/tablette (le panneau flottant reste un signal
+            suffisant à lui seul). */}
+        <span className={`${styles.chevron} ${ouvert ? styles.chevronOuvert : ""}`} aria-hidden="true">
           ▾
         </span>
       </button>

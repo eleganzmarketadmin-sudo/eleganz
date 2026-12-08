@@ -57,6 +57,14 @@
   /* Ne doit jamais être lui-même rogné : seul .libelle ci-dessus absorbe le
      rétrécissement. */
   flex-shrink: 0;
+  /* 8 déc. 2026 : transition discrète pour accompagner la rotation posée par
+     .chevronOuvert plus bas (accordéon mobile). Sans effet desktop/tablette
+     puisque .chevronOuvert n'y est jamais appliqué. */
+  transition: transform 0.15s ease;
+}
+
+.chevronOuvert {
+  transform: translateY(1px) rotate(180deg);
 }
 
 .panneau {
@@ -89,4 +97,57 @@
 
 .itemPanneau:hover {
   background: var(--color-surface-muted);
+}
+
+/* 8 déc. 2026, retour propriétaire : "pour aller sur le menu compte ou tout
+   menu ou option à la limite de l'écran on sait pas avancer ni voir les
+   options ou les sous menus etc" — capture d'écran du menu mobile Gestion
+   montrant "Compte▾" tronqué au bord inférieur de l'écran.
+
+   Cause racine (voir le commentaire détaillé sur .enveloppeFixe dans
+   GestionShell.module.css et AdminShell.module.css, corrigés le même jour) :
+   à ce point de rupture, .racine vit dans une liste empilée à l'intérieur
+   d'un en-tête `position: sticky`. .panneau ouvrait en overlay
+   `position: absolute`, ce qui le faisait dessiner par-dessus — ou, proche
+   du bas de la liste, carrément hors de la zone visible de cet en-tête
+   sticky, zone qu'aucun défilement de page ne peut jamais révéler
+   davantage (un élément sticky ne défile jamais plus loin que son propre
+   collage). Le correctif de .enveloppeFixe (overflow-y: auto) rend cette
+   zone défilable, mais seulement pour du contenu qui s'y trouve EN FLUX
+   NORMAL — un panneau en `position: absolute` continuerait, lui, à ignorer
+   ce nouveau cadre de défilement.
+
+   Solution : à ce même point de rupture, .panneau s'ouvre EN LIGNE
+   (accordéon), dans le flux normal du document, poussant le reste de la
+   liste vers le bas comme n'importe quel autre élément — donc visible et
+   défilable au même titre que tout .enveloppeFixe. Desktop/tablette :
+   comportement en overlay flottant inchangé. */
+@media (max-width: 560px), (orientation: landscape) and (max-height: 500px) {
+  .racine {
+    /* S'empile comme ses voisins .navLien dans la liste mobile (eux-mêmes
+       passés de `flex: 1 1 auto` à `flex: none; width: 100%` au même point
+       de rupture — voir GestionShell.module.css/AdminShell.module.css)
+       plutôt que de rester un élément flex horizontal. */
+    flex: none;
+    width: 100%;
+  }
+
+  .panneau {
+    position: static;
+    top: auto;
+    left: auto;
+    margin-top: 0;
+    min-width: 0;
+    width: 100%;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+  }
+
+  .itemPanneau {
+    /* Léger retrait pour signaler visuellement l'appartenance au groupe
+       parent, une fois dans le flux normal plutôt que dans un panneau
+       détaché visuellement par son cadre complet. */
+    padding-left: 24px;
+  }
 }

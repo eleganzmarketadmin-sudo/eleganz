@@ -268,6 +268,35 @@
    comportement existant n'est modifié, seule la plage de déclenchement
    s'élargit. */
 @media (max-width: 560px), (orientation: landscape) and (max-height: 500px) {
+  /* 8 déc. 2026, retour propriétaire : "pour aller sur le menu compte ou
+     tout menu ou option à la limite de l'écran on sait pas avancer ni voir
+     les options ou les sous-menus" — .enveloppeFixe est `position: sticky`
+     (voir plus haut) ; déplié, le volet .navOuvert (liste de ~11 entrées en
+     colonne) ou .droiteOuvert (préférences) pouvait dépasser la hauteur du
+     téléphone. Un élément sticky ne défile jamais au-delà de son propre
+     collage : tout ce qui dépasse SA hauteur devenait donc définitivement
+     inatteignable, ni par un défilement de la page (qui ne fait que
+     repousser .contenu, sans jamais faire remonter .enveloppeFixe plus haut
+     que `top: 0`), ni par aucun autre moyen. Plafonner .enveloppeFixe
+     lui-même à la hauteur de l'écran et lui donner son PROPRE défilement
+     interne règle les deux volets d'un coup, sans toucher à .nav/.droite
+     eux-mêmes : sans effet replié (sa hauteur naturelle reste très en
+     dessous de 100dvh), il ne fait qu'empêcher le contenu déplié de dépasser
+     l'écran. Rien à l'intérieur de .droiteOuvert ne dépend d'un survol de
+     ses propres bords (NotificationBell se recale en coordonnées écran via
+     useClampDropdownADroite — insensible à l'overflow d'un ancêtre ;
+     LanguageSwitcher/CurrencySwitcher sont de vrais <select>, rendus par le
+     navigateur hors de la mise en page). Seul .panneau de DropdownNavGroup
+     aurait pu être rogné par ce nouvel overflow : voir
+     DropdownNavGroup.module.css, corrigé le même jour pour s'ouvrir EN LIGNE
+     (accordéon) plutôt qu'en survol `position: absolute` à ce même point de
+     rupture — ce qui le rend lui aussi défilable normalement ici. */
+  .enveloppeFixe {
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   .entete {
     flex-wrap: wrap;
     gap: var(--espace-2);

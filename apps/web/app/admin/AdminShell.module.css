@@ -173,6 +173,19 @@
    paysage + hauteur <= 500px, pour que ce même repli mobile se déclenche
    aussi sur téléphone en paysage, pas seulement en portrait étroit. */
 @media (max-width: 560px), (orientation: landscape) and (max-height: 500px) {
+  /* 8 déc. 2026 — même correctif, même cause, que GestionShell.module.css
+     (voir le commentaire détaillé là-bas) : .enveloppeFixe est
+     `position: sticky`, et son contenu déplié (.navOuvert / .droiteOuvert)
+     pouvait dépasser la hauteur de l'écran sans qu'aucun défilement ne
+     puisse jamais l'atteindre (un élément sticky ne défile jamais plus loin
+     que son propre collage). Plafonné ici à la hauteur de l'écran avec son
+     propre défilement interne. */
+  .enveloppeFixe {
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
   .contenu {
     padding: var(--espace-4) var(--espace-3);
   }
