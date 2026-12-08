@@ -124,10 +124,25 @@
    comportement en overlay flottant inchangé. */
 @media (max-width: 560px), (orientation: landscape) and (max-height: 500px) {
   .racine {
-    /* S'empile comme ses voisins .navLien dans la liste mobile (eux-mêmes
-       passés de `flex: 1 1 auto` à `flex: none; width: 100%` au même point
-       de rupture — voir GestionShell.module.css/AdminShell.module.css)
-       plutôt que de rester un élément flex horizontal. */
+    /* CORRECTIF (8 déc. 2026, même jour, revu après capture d'écran du
+       propriétaire) : .racine restait `display: inline-flex` — hérité de la
+       règle de base ci-dessus — sans que sa DIRECTION ne soit jamais
+       repassée en colonne ici. Avec deux enfants (.declencheur et, une fois
+       ouvert, .panneau) dans un flex **row** par défaut, le panneau
+       s'affichait CÔTE À CÔTE du déclencheur plutôt qu'EN DESSOUS — chacun
+       réclamant 100% de large dans un conteneur `nowrap`, ce qui forçait un
+       débordement horizontal de toute la page (barre de défilement
+       horizontale, en-tête tronqué à gauche, items du panneau qui
+       semblaient "flotter" loin à droite). `display: flex` +
+       `flex-direction: column` ici règle précisément ça : .declencheur et
+       .panneau s'empilent verticalement, chacun pouvant alors occuper
+       100% de large sans conflit. S'empile par ailleurs comme ses voisins
+       .navLien dans la liste mobile (eux-mêmes passés de `flex: 1 1 auto`
+       à `flex: none; width: 100%` au même point de rupture — voir
+       GestionShell.module.css/AdminShell.module.css) plutôt que de rester
+       un élément flex horizontal au sein de .nav. */
+    display: flex;
+    flex-direction: column;
     flex: none;
     width: 100%;
   }
@@ -149,5 +164,19 @@
        parent, une fois dans le flux normal plutôt que dans un panneau
        détaché visuellement par son cadre complet. */
     padding-left: 24px;
+    /* La règle de base impose `white-space: nowrap`, pensée pour l'ancien
+       panneau flottant à largeur fixe (220px) où le texte ne devait jamais
+       se replier. Ici le panneau fait 100% de la largeur de l'écran (donc
+       plus étroit que 220px sur un petit téléphone une fois le retrait de
+       24px soustrait) : sans autoriser le retour à la ligne, un libellé un
+       peu long (ex. "Finance & Comptabilité") repousserait la largeur de ce
+       lien au-delà de son conteneur — même cause de débordement horizontal
+       que .racine ci-dessus, sur un élément différent. `min-width: 0` est
+       nécessaire en plus de `white-space: normal` : .itemPanneau est lui-même
+       `display: flex` (voir règle de base), et un enfant flex garde par
+       défaut `min-width: auto` (= sa largeur de contenu minimale), ce qui
+       peut suffire à lui seul à forcer le débordement même texte replié. */
+    white-space: normal;
+    min-width: 0;
   }
 }
