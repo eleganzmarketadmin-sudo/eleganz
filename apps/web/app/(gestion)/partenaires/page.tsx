@@ -6,6 +6,7 @@ import { useShop } from "../../lib/shop-context";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { ouvrirPartageWhatsapp } from "../../lib/pdf";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import styles from "./page.module.css";
 
 // Partenaires d'affaires (7 déc. 2026, 4ᵉ volet — "créer les partenaires
@@ -258,11 +259,27 @@ function PartenairesContent() {
         </div>
         <div className={styles.champ}>
           <label htmlFor="phone">{t("gliv_labelTelephone")}</label>
-          <input id="phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+243 ..." />
+          <input
+            id="phone"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+243 ..."
+            // 11 déc. 2026, retour propriétaire : "insérer le numéro au
+            // format code pays" — ce champ sert de repli pour le partage
+            // WhatsApp des identifiants (voir contact = whatsapp || phone
+            // plus bas), d'où la même normalisation que .whatsapp ci-dessous.
+            onBlur={() => setPhone((v) => normaliserNumeroWhatsapp(v))}
+          />
         </div>
         <div className={styles.champ}>
           <label htmlFor="whatsapp">{t("gpart_labelWhatsapp")}</label>
-          <input id="whatsapp" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} placeholder="+243 ..." />
+          <input
+            id="whatsapp"
+            value={whatsapp}
+            onChange={(e) => setWhatsapp(e.target.value)}
+            placeholder="+243 ..."
+            onBlur={() => setWhatsapp((v) => normaliserNumeroWhatsapp(v))}
+          />
         </div>
         <div className={styles.champ}>
           <label htmlFor="paymentTermsDays">{t("gpart_labelDelaiPaiement")}</label>

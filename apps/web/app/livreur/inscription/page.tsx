@@ -7,6 +7,7 @@ import { useAuth } from "../../lib/auth";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { ChampMotDePasse } from "../../components/ChampMotDePasse";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import styles from "./page.module.css";
 
 interface TarificationLivreur {
@@ -193,6 +194,10 @@ function FormulaireInscriptionLivreur() {
               type="tel"
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
+              // 11 déc. 2026 : normalise au format international +243...
+              // (voir ../../lib/telephone.ts) pour que le numéro reste
+              // utilisable dans un futur lien WhatsApp.
+              onBlur={() => setWhatsapp((v) => normaliserNumeroWhatsapp(v))}
             />
           </div>
           <div className={styles.champ}>

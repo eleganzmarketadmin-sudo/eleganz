@@ -2,6 +2,7 @@
 
 import { getToken } from "./api";
 import { estApplicationNative, ouvrirDansNavigateurSysteme } from "./capacitor";
+import { normaliserNumeroWhatsapp } from "./telephone";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
@@ -91,18 +92,28 @@ export async function ouvrirDocumentPdf(path: string): Promise<void> {
 /**
  * Partage d'un document par WhatsApp (12 nov. 2026, extrait en fonctions
  * partagées le 4 déc. 2026 pour être réutilisé par la caisse et "Mes
- * factures" en plus des Commandes, qui l'avait jusqu'ici en copie locale) —
- * garde uniquement les chiffres (et le préfixe +) pour construire un lien
- * wa.me valide quel que soit le format saisi par l'utilisateur.
+ * factures" en plus des Commandes, qui l'avait jusqu'ici en copie locale).
+ *
+ * 11 déc. 2026, retour propriétaire : "lorsque le numéro n'a pas [le] format
+ * [code pays] on ne sait pas partager le fichier directement sur WhatsApp" —
+ * passe désormais par normaliserNumeroWhatsapp (voir ./telephone.ts) avant de
+ * construire le lien `wa.me`, au lieu de simplement garder les chiffres tels
+ * que saisis : un numéro RDC local ("0820691234", sans indicatif pays) ne
+ * correspond à aucun compte WhatsApp pour `wa.me`, qui exige le format
+ * international complet. Filet de sécurité valable même pour les numéros
+ * déjà enregistrés avant ce correctif — aucune migration de données requise,
+ * la normalisation s'applique au moment du partage.
  */
 export function construireLienWhatsapp(numero: string): string {
-  const chiffres = numero.replace(/[^\d]/g, "");
+  const numeroInternational = normaliserNumeroWhatsapp(numero);
+  const chiffres = numeroInternational.replace(/[^\d]/g, "");
   return `https://wa.me/${chiffres}`;
 }
 
 /** Variante avec un message pré-rempli (paramètre `text` du lien wa.me). */
 export function construireLienWhatsappAvecMessage(numero: string, message: string): string {
-  const chiffres = numero.replace(/[^\d]/g, "");
+  const numeroInternational = normaliserNumeroWhatsapp(numero);
+  const chiffres = numeroInternational.replace(/[^\d]/g, "");
   return `https://wa.me/${chiffres}?text=${encodeURIComponent(message)}`;
 }
 

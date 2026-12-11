@@ -5,6 +5,7 @@ import { LivreurShell } from "../LivreurShell";
 import { StatusTag } from "../../components/StatusTag";
 import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { construireLienWhatsapp } from "../../lib/pdf";
 import styles from "./page.module.css";
 
 interface MissionLigne {
@@ -57,12 +58,6 @@ const HUMEUR_PAR_STATUT: Record<string, "paye" | "attente" | "alerte" | "neutre"
   DISPUTED: "alerte",
   CANCELLED: "alerte",
 };
-
-/** Garde uniquement les chiffres (et le préfixe +) pour construire un lien wa.me. */
-function versLienWhatsapp(numero: string): string {
-  const chiffres = numero.replace(/[^\d]/g, "");
-  return `https://wa.me/${chiffres}`;
-}
 
 function MissionsContent() {
   const { t } = useLocale();
@@ -169,7 +164,7 @@ function MissionsContent() {
                 {m.order.buyerWhatsapp && (
                   <a
                     className={styles.lienWhatsapp}
-                    href={versLienWhatsapp(m.order.buyerWhatsapp)}
+                    href={construireLienWhatsapp(m.order.buyerWhatsapp)}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

@@ -8,6 +8,7 @@ import { useCart, type LigneDuPanier } from "../../lib/cart-context";
 import { api, ApiError, getToken } from "../../lib/api";
 import { formatMoney } from "../../lib/money";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import styles from "./page.module.css";
 
 interface GroupeEchelonne {
@@ -373,6 +374,15 @@ export default function CommandePage() {
               placeholder={t("cmd_placeholderWhatsapp")}
               value={whatsapp}
               onChange={(e) => setWhatsapp(e.target.value)}
+              // 11 déc. 2026, retour propriétaire : "insérer le numéro au
+              // format code pays" — normalisé dès que la personne quitte le
+              // champ (voir ../../lib/telephone.ts), pour que le numéro
+              // enregistré avec la commande (order.buyerWhatsapp) soit
+              // toujours au format international complet. C'est CE numéro
+              // que la boutique utilise ensuite (page Commandes) pour
+              // partager la facture directement par WhatsApp — un format
+              // local sans indicatif pays échouait silencieusement.
+              onBlur={() => setWhatsapp((v) => normaliserNumeroWhatsapp(v))}
             />
           </label>
           <label className={styles.champ}>

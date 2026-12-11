@@ -8,6 +8,7 @@ import { useShop } from "../../lib/shop-context";
 import { api, ApiError } from "../../lib/api";
 import { formatMoney } from "../../lib/money";
 import { ouvrirDocumentPdf, construireUrlPdfPublique, ouvrirPartageWhatsapp } from "../../lib/pdf";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import { ajouterOperation } from "../../lib/offline-queue";
 import { useOfflineSync } from "../../lib/offline-sync";
 import { useExchangeRate } from "../../lib/exchange-rate";
@@ -674,6 +675,12 @@ function CaisseContent() {
                     placeholder={t("caisse_placeholderTelephoneClient")}
                     value={clientTelephone}
                     onChange={(e) => setClientTelephone(e.target.value)}
+                    // 11 déc. 2026, retour propriétaire : "insérer le numéro
+                    // au format code pays" — ce champ sert directement au
+                    // partage du ticket par WhatsApp (voir
+                    // ouvrirPartageWhatsapp plus bas), d'où la normalisation
+                    // à la sortie du champ (voir ../../lib/telephone.ts).
+                    onBlur={() => setClientTelephone((v) => normaliserNumeroWhatsapp(v))}
                   />
                 </div>
               </div>

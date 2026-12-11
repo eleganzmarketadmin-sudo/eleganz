@@ -7,6 +7,7 @@ import { api, ApiError } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { ChampMotDePasse } from "../../components/ChampMotDePasse";
 import { BoutonAccueilPlateforme } from "../../components/BoutonAccueilPlateforme";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import styles from "./page.module.css";
 
 const TYPES_INSTITUTION = ["MICROFINANCE", "BANQUE", "COOPERATIVE", "AUTRE"] as const;
@@ -107,7 +108,16 @@ export default function InscriptionInstitutionPage() {
           </div>
           <div className={styles.champ}>
             <label htmlFor="contactPhone">{t("admInst_labelContactTelephone")}</label>
-            <input id="contactPhone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+            <input
+              id="contactPhone"
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              // 11 déc. 2026 : ce numéro sert ensuite à l'admin pour
+              // contacter l'institution par WhatsApp (admin/institutions/
+              // page.tsx) — normalisé au format +243... à la sortie du champ
+              // (voir ../../lib/telephone.ts).
+              onBlur={() => setContactPhone((v) => normaliserNumeroWhatsapp(v))}
+            />
           </div>
 
           <hr className={styles.separateur} />

@@ -7,6 +7,7 @@ import { useCart } from "../../lib/cart-context";
 import { api, ApiError } from "../../lib/api";
 import { formatMoney } from "../../lib/money";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import styles from "./page.module.css";
 
 /**
@@ -174,7 +175,16 @@ function CommandePartenaireContent() {
         <div className={styles.champs}>
           <label className={styles.champ}>
             <span>{t("cmd_labelWhatsapp")}</span>
-            <input type="tel" placeholder={t("cmd_placeholderWhatsapp")} value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} />
+            <input
+              type="tel"
+              placeholder={t("cmd_placeholderWhatsapp")}
+              value={whatsapp}
+              onChange={(e) => setWhatsapp(e.target.value)}
+              // Voir le commentaire détaillé dans marketplace/commande/page.tsx
+              // (même correctif, même jour) : normalise au format +243... dès
+              // la sortie du champ.
+              onBlur={() => setWhatsapp((v) => normaliserNumeroWhatsapp(v))}
+            />
           </label>
           <label className={styles.champ}>
             <span>{t("cmd_labelTelephone")}</span>

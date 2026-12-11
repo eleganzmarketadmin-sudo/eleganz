@@ -7,13 +7,9 @@ import { api, ApiError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { formatDate } from "../../lib/money";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { construireLienWhatsapp } from "../../lib/pdf";
+import { normaliserNumeroWhatsapp } from "../../lib/telephone";
 import styles from "./page.module.css";
-
-/** Garde uniquement les chiffres (et le préfixe +) pour construire un lien wa.me. */
-function versLienWhatsapp(numero: string): string {
-  const chiffres = numero.replace(/[^\d]/g, "");
-  return `https://wa.me/${chiffres}`;
-}
 
 const TYPES_INSTITUTION = ["MICROFINANCE", "BANQUE", "COOPERATIVE", "AUTRE"] as const;
 type TypeInstitution = (typeof TYPES_INSTITUTION)[number];
@@ -311,7 +307,11 @@ function InstitutionsAdminContenu() {
           </div>
           <div className={styles.champ}>
             <label>{t("admInst_labelContactTelephone")}</label>
-            <input value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+            <input
+              value={contactPhone}
+              onChange={(e) => setContactPhone(e.target.value)}
+              onBlur={() => setContactPhone((v) => normaliserNumeroWhatsapp(v))}
+            />
           </div>
           <button className={styles.bouton} type="submit" disabled={enCours || !identifiant || !name}>
             {enCours ? t("dossier_genererEnCours") : t("admInst_creer")}
@@ -388,7 +388,11 @@ function InstitutionsAdminContenu() {
                       </div>
                       <div className={styles.champ}>
                         <label>{t("admInst_labelContactTelephone")}</label>
-                        <input value={editContactPhone} onChange={(e) => setEditContactPhone(e.target.value)} />
+                        <input
+                          value={editContactPhone}
+                          onChange={(e) => setEditContactPhone(e.target.value)}
+                          onBlur={() => setEditContactPhone((v) => normaliserNumeroWhatsapp(v))}
+                        />
                       </div>
                       <button className={styles.bouton} type="submit" disabled={editEnCours || !editName}>
                         {editEnCours ? t("dossier_genererEnCours") : t("action_enregistrer")}
@@ -490,7 +494,7 @@ function InstitutionsAdminContenu() {
                                 {" — "}
                                 <a
                                   className={styles.lienWhatsapp}
-                                  href={versLienWhatsapp(telephoneWhatsapp)}
+                                  href={construireLienWhatsapp(telephoneWhatsapp)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                 >
