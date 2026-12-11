@@ -262,7 +262,29 @@ function ParametresContent() {
     setErreur(null);
     setConfirmation(null);
     try {
-      const resultat = await api.patch<PlatformSettings>("/admin/platform-settings", valeurs);
+      // Correctif du 11 déc. 2026 (retour propriétaire : l'adresse éditée
+      // ici ne se répercutait jamais dans le pied de page) — ce PATCH
+      // envoyait auparavant TOUT l'état `valeurs`, qui contient en réalité
+      // la ligne PlatformSettings complète (tarifs livreur/Secourable,
+      // Boost, commissions…), pas seulement les 8 champs affichés par ce
+      // formulaire — contrairement à enregistrerFiscal()/enregistrerIdentite()
+      // ci-dessous, qui ciblent déjà explicitement leurs propres champs.
+      // Plusieurs de ces champs tarifaires sont des `Decimal` Prisma
+      // toujours renseignés (valeur par défaut en base) et renvoyés par le
+      // GET comme des CHAÎNES ("10", pas 10) — `@IsNumber()` côté API les
+      // rejetait donc systématiquement, faisant échouer tout le PATCH (y
+      // compris l'adresse) à chaque enregistrement. Voir aussi le
+      // correctif `@Type(() => Number)` dans UpdatePlatformSettingsDto.
+      const resultat = await api.patch<PlatformSettings>("/admin/platform-settings", {
+        address: valeurs.address,
+        website: valeurs.website,
+        supportEmail: valeurs.supportEmail,
+        supportPhone: valeurs.supportPhone,
+        whatsappLink: valeurs.whatsappLink,
+        telegramLink: valeurs.telegramLink,
+        tiktokUrl: valeurs.tiktokUrl,
+        instagramUrl: valeurs.instagramUrl,
+      });
       setValeurs(resultat);
       setConfirmation(t("admparam_confirmationEnregistrement"));
     } catch (err) {

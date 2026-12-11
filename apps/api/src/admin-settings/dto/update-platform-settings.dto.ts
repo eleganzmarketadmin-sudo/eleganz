@@ -1,4 +1,32 @@
 import { IsBoolean, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Min, MaxLength } from "class-validator";
+// `Type(() => Number)` est indispensable sur chaque champ `@IsNumber()` qui
+// reflète une colonne Prisma `Decimal` (11 déc. 2026, bug remonté par le
+// propriétaire : l'adresse éditée dans "Coordonnées & réseaux sociaux" ne
+// se répercutait jamais dans le pied de page après enregistrement). Cause
+// racine : `Prisma.Decimal` sérialise en JSON comme une CHAÎNE (son
+// `toJSON()` appelle `toString()` — confirmé empiriquement, voir le commit
+// qui introduit ce commentaire), donc `GET /admin/platform-settings`
+// renvoie par exemple `driverOpeningFee: "10"`, pas `10`. Le formulaire
+// "Coordonnées" (apps/web/.../admin/parametres/page.tsx, fonction
+// enregistrer()) soumettait par erreur TOUT l'état `valeurs` au lieu des
+// seuls champs qu'il affiche — contrairement aux autres formulaires de ce
+// même écran (enregistrerFiscal/enregistrerIdentite), qui eux ciblent
+// explicitement leurs propres champs. Comme driverOpeningFee,
+// driverMonthlyFee, comptableMonthlyFee, comptableYearlyFee,
+// boostCreditLancementNouvelleBoutiqueUSD et boostExterneFraisMinimumUSD
+// ont tous une valeur par défaut en base (jamais `null`), ils étaient
+// TOUJOURS présents dans cette soumission — et `ValidationPipe({
+// transform: true })` SANS `enableImplicitConversion` ne convertit pas une
+// chaîne en nombre pour `@IsNumber()` : la validation échouait, donc le
+// PATCH entier (adresse comprise) était rejeté avec un 400, à chaque fois,
+// silencieusement pour quiconque ne lisait pas le message d'erreur. Le
+// formulaire a été corrigé pour ne plus envoyer que ses propres champs,
+// mais ce décorateur protège aussi tout autre appelant (actuel ou futur)
+// qui renverrait un de ces champs tel quel après une lecture — y compris
+// admin/tarifs/page.tsx, qui convertissait déjà manuellement avec
+// `Number(...)` avant cet correctif. Testé : transforme "10.00" → 10,
+// laisse `null`/`undefined` inchangés (ne les remplace jamais par 0).
+import { Type } from "class-transformer";
 
 /**
  * Coordonnées officielles de la plateforme ELEGANZ, modifiables depuis le
@@ -92,6 +120,7 @@ export class UpdatePlatformSettingsDto {
   boostPlafondSponsoriseResultatsPct?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   boostCreditLancementNouvelleBoutiqueUSD?: number;
@@ -102,6 +131,7 @@ export class UpdatePlatformSettingsDto {
   boostRemisePremierBoostPct?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   boostRemisePremierBoostPlafondUSD?: number;
@@ -124,6 +154,7 @@ export class UpdatePlatformSettingsDto {
   boostExterneFraisPct?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   boostExterneFraisMinimumUSD?: number;
@@ -136,11 +167,13 @@ export class UpdatePlatformSettingsDto {
   // Tarification de l'espace livreur (prompt du 13 oct. 2026, point 1) —
   // 100 % paramétrable depuis le Centre de pilotage, sans redéploiement.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   driverOpeningFee?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   driverMonthlyFee?: number;
@@ -152,11 +185,13 @@ export class UpdatePlatformSettingsDto {
 
   // Tarification d'ELEGANZ Secourable (prompt du 13 oct. 2026, §14).
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   comptableMonthlyFee?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   comptableYearlyFee?: number;
@@ -170,6 +205,7 @@ export class UpdatePlatformSettingsDto {
   // (14 oct. 2026, plan commercial) — utilisé quand le bouquet Marketplace
   // de la boutique n'en fixe pas un lui-même.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   marketplaceCommissionRateDefault?: number;
@@ -185,6 +221,7 @@ export class UpdatePlatformSettingsDto {
   // Plancher de la commission Marketplace, en montant absolu USD (14 nov.
   // 2026) — voir PlatformSettings.marketplaceCommissionMinAmount.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   marketplaceCommissionMinAmount?: number;
@@ -192,6 +229,7 @@ export class UpdatePlatformSettingsDto {
   // Commission ELEGANZ sur les prêts décaissés via le portail institutions
   // (14 nov. 2026) — voir PlatformSettings.institutionLoanCommissionRateDefault.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   institutionLoanCommissionRateDefault?: number;
@@ -199,11 +237,13 @@ export class UpdatePlatformSettingsDto {
   // Plancher/plafond en montant absolu (14 nov. 2026) — voir le commentaire
   // sur PlatformSettings.institutionLoanCommissionMinAmount/MaxAmount.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   institutionLoanCommissionMinAmount?: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   institutionLoanCommissionMaxAmount?: number;
@@ -211,6 +251,7 @@ export class UpdatePlatformSettingsDto {
   // Services à la carte (14 oct. 2026, plan commercial) — voir
   // AiCreditsModule et schema.prisma pour le détail de chaque champ.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   aiCreditUnitPrice?: number;
@@ -220,6 +261,7 @@ export class UpdatePlatformSettingsDto {
   smsWhatsappPremiumEnabled?: boolean;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   smsWhatsappPremiumMonthlyFee?: number;
@@ -287,6 +329,7 @@ export class UpdatePlatformSettingsDto {
   // Validés strictement croissants par AdminSettingsService.update() via
   // dunning.util.validerSeuilsCroissants avant écriture.
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   invoiceLatePenaltyRatePercent?: number;
