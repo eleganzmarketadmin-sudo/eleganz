@@ -2154,6 +2154,17 @@ const fr: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Enregistrement…",
   admparam_titreChatbox: "Chatbox",
+  // Titre manquant (11 déc. 2026, retour propriétaire : modification de
+  // l'adresse non répercutée dans le pied de page) — ce formulaire
+  // (CLES_CHAMPS, dont `address`, celle lue par Footer.tsx) n'avait jusqu'ici
+  // AUCUN titre de section, contrairement à "Identité fiscale ELEGANZ" juste
+  // en dessous qui, elle, en a un bien visible. Cette absence faisait
+  // confondre les deux "Adresse" : la personne modifiait celle du bloc
+  // fiscal (bien titré, donc repéré en premier) en croyant changer celle du
+  // site, qui restait inchangée.
+  admparam_titreCoordonnees: "Coordonnées & réseaux sociaux",
+  admparam_sousTitreCoordonnees:
+    "Affichées publiquement dans le pied de page du site et sur la page « À propos » — à distinguer de l'identité fiscale ci-dessous, réservée aux documents officiels.",
   admparam_titreFiscal: "Identité fiscale ELEGANZ",
   admparam_fiscalSousTitre: "Utilisée dans le dossier crédit et le rapport annuel d'ELEGANZ en tant que société.",
   admparam_fiscalRaisonSociale: "Raison sociale",
@@ -5103,6 +5114,9 @@ const en: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Saving…",
   admparam_titreChatbox: "Chatbox",
+  admparam_titreCoordonnees: "Contact details & social media",
+  admparam_sousTitreCoordonnees:
+    "Shown publicly in the site's footer and on the \"About\" page — not to be confused with the tax identity below, reserved for official documents.",
   admparam_titreFiscal: "ELEGANZ tax identity",
   admparam_fiscalSousTitre: "Used in ELEGANZ's own credit file and annual report as a company.",
   admparam_fiscalRaisonSociale: "Legal name",
@@ -8002,6 +8016,9 @@ const es: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Guardando…",
   admparam_titreChatbox: "Chatbox",
+  admparam_titreCoordonnees: "Datos de contacto y redes sociales",
+  admparam_sousTitreCoordonnees:
+    "Se muestran públicamente en el pie de página del sitio y en la página «Acerca de» — no confundir con la identidad fiscal de abajo, reservada a los documentos oficiales.",
   admparam_titreFiscal: "Identidad fiscal de ELEGANZ",
   admparam_fiscalSousTitre: "Se usa en el expediente de crédito y el informe anual de ELEGANZ como sociedad.",
   admparam_fiscalRaisonSociale: "Razón social",
@@ -10898,6 +10915,9 @@ const ar: Dictionnaire = {
   admparam_labelInstagram: "إنستغرام",
   admparam_enregistrementEnCours: "جارٍ الحفظ…",
   admparam_titreChatbox: "صندوق المحادثة",
+  admparam_titreCoordonnees: "بيانات الاتصال وشبكات التواصل",
+  admparam_sousTitreCoordonnees:
+    "تُعرض للعامة في تذييل الموقع وفي صفحة «حول» — يجب عدم الخلط بينها وبين الهوية الضريبية أدناه، المخصّصة للوثائق الرسمية.",
   admparam_titreFiscal: "الهوية الضريبية لـELEGANZ",
   admparam_fiscalSousTitre: "تُستخدم في ملف القرض والتقرير السنوي لشركة ELEGANZ.",
   admparam_fiscalRaisonSociale: "الاسم القانوني",
@@ -13797,6 +13817,9 @@ const pt: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "A guardar…",
   admparam_titreChatbox: "Chatbox",
+  admparam_titreCoordonnees: "Dados de contacto e redes sociais",
+  admparam_sousTitreCoordonnees:
+    "Mostradas publicamente no rodapé do site e na página «Sobre» — não confundir com a identidade fiscal abaixo, reservada aos documentos oficiais.",
   admparam_titreFiscal: "Identidade fiscal da ELEGANZ",
   admparam_fiscalSousTitre: "Usada no dossiê de crédito e no relatório anual da ELEGANZ como sociedade.",
   admparam_fiscalRaisonSociale: "Razão social",
@@ -16695,6 +16718,9 @@ const sw: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Inahifadhi…",
   admparam_titreChatbox: "Kisanduku cha mazungumzo",
+  admparam_titreCoordonnees: "Mawasiliano na mitandao ya kijamii",
+  admparam_sousTitreCoordonnees:
+    "Zinaonyeshwa hadharani kwenye sehemu ya chini ya tovuti na kwenye ukurasa wa \"Kuhusu\" — usichanganye na utambulisho wa kodi hapa chini, uliotengwa kwa ajili ya hati rasmi.",
   admparam_titreFiscal: "Utambulisho wa kodi wa ELEGANZ",
   admparam_fiscalSousTitre: "Hutumika katika faili la mkopo na ripoti ya mwaka ya ELEGANZ kama kampuni.",
   admparam_fiscalRaisonSociale: "Jina rasmi la kampuni",
@@ -19590,6 +19616,9 @@ const ln: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Kobomba…",
   admparam_titreChatbox: "Chatbox",
+  admparam_titreCoordonnees: "Boyokani mpe ba réseaux sociaux",
+  admparam_sousTitreCoordonnees:
+    "Emonanaka na bato nyonso na se ya site mpe na page « Mpo na biso » — kokotisa yango te na bokokani ya mpako na se, oyo esalelami kaka na ba document ya mobimba.",
   admparam_titreFiscal: "Bokokani ya mpako ya ELEGANZ",
   admparam_fiscalSousTitre: "Esalelami na dossier ya crédit mpe rapport ya mobu ya ELEGANZ lokola société.",
   admparam_fiscalRaisonSociale: "Kombo ya société",
@@ -22480,6 +22509,9 @@ const kg: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Kuzinga…",
   admparam_titreChatbox: "Chatbox",
+  admparam_titreCoordonnees: "Kusolula ye ba réseaux sociaux",
+  admparam_sousTitreCoordonnees:
+    "Ke monikaka na bantu yonso na nsi ya site ye na lutiti « Mu diambu dia beto » — kutobakasa yawu ve ye bukokani ya mifwelo na nsi, yina ke sadilwaka kaka na ba document ya kimvuka.",
   admparam_titreFiscal: "Bukokani ya mifwelo ya ELEGANZ",
   admparam_fiscalSousTitre: "Me sadilwa na dossier ya crédit ye rapport ya mvu ya ELEGANZ bonka société.",
   admparam_fiscalRaisonSociale: "Zina ya société",
@@ -25370,6 +25402,9 @@ const lu: Dictionnaire = {
   admparam_labelInstagram: "Instagram",
   admparam_enregistrementEnCours: "Kulama…",
   admparam_titreChatbox: "Chatbox",
+  admparam_titreCoordonnees: "Diyukija ne ba réseaux sociaux",
+  admparam_sousTitreCoordonnees:
+    "Bidi bimueneka ku bantu bonso ku muaba wa kuinshi kua site ne ku dipeba dia « Pa bualu buetu » — kuasuyangana nabi ne bulombodi bua mishobo pa kuinshi, budi bukengela mu miaba mikuabu ya mu bulelela.",
   admparam_titreFiscal: "Bulombodi bua mishobo bua ELEGANZ",
   admparam_fiscalSousTitre: "Budi bukengela mu dossier wa kredi ne raporo wa tshidimu tshia ELEGANZ bu société.",
   admparam_fiscalRaisonSociale: "Dîna dia société",

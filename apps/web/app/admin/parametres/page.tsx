@@ -467,6 +467,16 @@ function ParametresContent() {
         </div>
       )}
 
+      {/* Titre ajouté le 11 déc. 2026 (retour propriétaire : modification de
+          l'adresse non répercutée dans le pied de page) — ce formulaire
+          n'avait jusqu'ici AUCUN titre de section, contrairement à "Identité
+          fiscale ELEGANZ" juste en dessous qui, elle, en a un bien visible.
+          Voir le commentaire sur admparam_titreCoordonnees dans
+          translations.ts : cette absence faisait confondre les deux champs
+          "Adresse" (celui-ci, lu par Footer.tsx, et platformFiscalAddress
+          plus bas, réservé aux documents officiels). */}
+      <h2 className={styles.titreSection}>{t("admparam_titreCoordonnees")}</h2>
+      <p className={styles.sousTitre}>{t("admparam_sousTitreCoordonnees")}</p>
       {erreur && <p className={styles.erreur}>{erreur}</p>}
       {confirmation && <p className={styles.confirmation}>{confirmation}</p>}
 
