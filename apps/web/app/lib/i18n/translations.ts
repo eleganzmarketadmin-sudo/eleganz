@@ -478,6 +478,10 @@ const fr: Dictionnaire = {
   studio_affinitySignalerEchec: "Signaler un échec",
   studio_affinityMotifEchecPlaceholder: "Décrivez ce qui a échoué",
   studio_affinityEnvoyer: "Envoyer",
+  studio_affinityJetonIntro:
+    "Pour relier l'agent-pont Affinity à votre compte, copiez votre jeton d'accès (valable 7 jours) et collez-le-moi.",
+  studio_affinityCopierJeton: "Copier mon jeton pour l'agent-pont",
+  studio_affinityJetonCopie: "Copié ✓",
   accueil_questionMarket: "Vous cherchez à acheter ou vendre en ligne ?",
   accueil_descMarket: "— la vitrine qui réunit vendeurs et acheteurs congolais, tous secteurs confondus : recherche, commande et livraison suivie, où que vous soyez.",
   accueil_parcourirVitrine: "Parcourir la vitrine",
@@ -3493,6 +3497,10 @@ const en: Dictionnaire = {
   studio_affinitySignalerEchec: "Report a failure",
   studio_affinityMotifEchecPlaceholder: "Describe what went wrong",
   studio_affinityEnvoyer: "Send",
+  studio_affinityJetonIntro:
+    "To link the Affinity bridge agent to your account, copy your access token (valid 7 days) and paste it to me.",
+  studio_affinityCopierJeton: "Copy my token for the bridge agent",
+  studio_affinityJetonCopie: "Copied ✓",
   accueil_questionMarket: "Looking to buy or sell online?",
   accueil_descMarket: "— the storefront bringing together Congolese sellers and buyers, across every sector: search, ordering and tracked delivery, wherever you are.",
   accueil_parcourirVitrine: "Browse the storefront",

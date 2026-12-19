@@ -49,7 +49,12 @@ export default function StudioIndependantPage() {
         )}
 
         {connecte === true && (
-          <StudioWorkspace apiBase="/studio" fetcher={studioApi} uploaderFichier={uploaderFichierDirect} />
+          <StudioWorkspace
+            apiBase="/studio"
+            fetcher={studioApi}
+            uploaderFichier={uploaderFichierDirect}
+            obtenirJeton={resoudreJetonStudio}
+          />
         )}
       </main>
       <Footer variante="accueil" />

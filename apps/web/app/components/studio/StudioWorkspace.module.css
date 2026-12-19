@@ -1,3 +1,32 @@
+.bandeauJetonPont {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-3);
+  background: var(--color-surface-muted);
+  border: 1px dashed var(--color-border);
+  padding: var(--espace-3) var(--espace-4);
+  margin-bottom: var(--espace-4);
+}
+
+.bandeauJetonPont p {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-texte-muted);
+  max-width: 60ch;
+}
+
+.boutonJetonPont {
+  border: 1px solid var(--color-ink);
+  background: none;
+  color: var(--color-ink);
+  padding: var(--espace-2) var(--espace-3);
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .cadre {
   display: grid;
   grid-template-columns: minmax(220px, 280px) 1fr;

@@ -3,7 +3,7 @@
 import { ProtectedGestionPage } from "../../components/ProtectedGestionPage";
 import { StudioWorkspace } from "../../components/studio/StudioWorkspace";
 import { useShop } from "../../lib/shop-context";
-import { api } from "../../lib/api";
+import { api, getToken } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import styles from "./page.module.css";
 
@@ -36,7 +36,12 @@ function StudioGestionContenu() {
   return (
     <div className={styles.page}>
       <h1 className={styles.titre}>{t("nav_studioCreatif")}</h1>
-      <StudioWorkspace apiBase={`/shops/${currentShop.id}/studio`} fetcher={api} uploaderFichier={uploaderDirect} />
+      <StudioWorkspace
+        apiBase={`/shops/${currentShop.id}/studio`}
+        fetcher={api}
+        uploaderFichier={uploaderDirect}
+        obtenirJeton={getToken}
+      />
     </div>
   );
 }

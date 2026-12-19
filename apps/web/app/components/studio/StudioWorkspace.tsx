@@ -102,10 +102,16 @@ export function StudioWorkspace({
   apiBase,
   fetcher,
   uploaderFichier,
+  obtenirJeton,
 }: {
   apiBase: string;
   fetcher: Fetcher;
   uploaderFichier: (uploadUrl: string, fichier: File) => Promise<void>;
+  // Pont Affinity (19 déc. 2026) : permet de copier le jeton de CE compte
+  // (déjà présent en mémoire/localStorage pour les appels normaux) afin de
+  // l'utiliser dans une tâche planifiée externe (agent-pont) — jamais
+  // affiché en clair à l'écran, uniquement copié dans le presse-papiers.
+  obtenirJeton: () => string | null;
 }) {
   const { t } = useLocale();
   const [projets, setProjets] = useState<ProjetResume[] | null>(null);
@@ -114,6 +120,19 @@ export function StudioWorkspace({
   const [creation, setCreation] = useState(false);
   const [envoiEnCours, setEnvoiEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [jetonCopie, setJetonCopie] = useState(false);
+
+  async function copierJetonPontAffinity() {
+    const jeton = obtenirJeton();
+    if (!jeton) return;
+    try {
+      await navigator.clipboard.writeText(jeton);
+      setJetonCopie(true);
+      setTimeout(() => setJetonCopie(false), 4000);
+    } catch {
+      setErreur(t("studio_erreurGenerique"));
+    }
+  }
 
   async function chargerProjets() {
     try {
@@ -192,8 +211,15 @@ export function StudioWorkspace({
   }
 
   return (
-    <div className={styles.cadre}>
-      <div className={styles.colonneProjets}>
+    <>
+      <div className={styles.bandeauJetonPont}>
+        <p>{t("studio_affinityJetonIntro")}</p>
+        <button type="button" className={styles.boutonJetonPont} onClick={copierJetonPontAffinity}>
+          {jetonCopie ? t("studio_affinityJetonCopie") : t("studio_affinityCopierJeton")}
+        </button>
+      </div>
+      <div className={styles.cadre}>
+        <div className={styles.colonneProjets}>
         <h2 className={styles.titreColonne}>{t("studio_mesProjets")}</h2>
         <form className={styles.formulaireProjet} onSubmit={creerProjet}>
           <input
@@ -259,7 +285,8 @@ export function StudioWorkspace({
           </>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 
