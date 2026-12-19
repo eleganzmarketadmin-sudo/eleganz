@@ -222,4 +222,123 @@
   padding: var(--espace-1) var(--espace-3);
   font-weight: 600;
   text-decoration: none;
+  cursor: pointer;
+  background: none;
+  font: inherit;
+}
+
+/* Pont Affinity (19 déc. 2026) — voir AffinityBridgeJob côté API. */
+.pontAffinity {
+  margin-top: var(--espace-5);
+  padding-top: var(--espace-4);
+  border-top: 1px dashed var(--color-border);
+}
+
+.titrePontAffinity {
+  font-size: 1rem;
+  margin-bottom: var(--espace-1);
+}
+
+.notePontAffinity {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  max-width: 70ch;
+  margin-bottom: var(--espace-3);
+}
+
+.formulairePontAffinity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-2);
+  align-items: center;
+  margin-bottom: var(--espace-3);
+}
+
+.formulairePontAffinity select,
+.formulairePontAffinity input[type="text"] {
+  padding: var(--espace-2) var(--espace-3);
+  border: 1px solid var(--color-border);
+  min-height: 44px;
+  font: inherit;
+}
+
+.listeTravauxAffinity {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+}
+
+.ligneTravailAffinity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-3);
+  padding: var(--espace-2) var(--espace-3);
+  background: var(--color-surface-muted);
+}
+
+.statutTravailAffinity {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px var(--espace-2);
+  flex-shrink: 0;
+}
+
+.statutEN_ATTENTE {
+  color: var(--color-or-texte);
+}
+
+.statutEN_COURS {
+  color: var(--color-cobalt-texte);
+}
+
+.statutTERMINE {
+  color: var(--color-vert-paiement-texte);
+}
+
+.statutECHEC {
+  color: var(--color-flamme-texte);
+}
+
+.statutANNULE {
+  color: var(--color-texte-muted);
+}
+
+.erreurTravailAffinity {
+  color: var(--color-flamme-texte);
+  font-size: 0.875rem;
+  margin: 0;
+  flex-basis: 100%;
+}
+
+.actionsTravailAffinity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-2);
+  align-items: center;
+  margin-left: auto;
+}
+
+.formulaireEchecAffinity {
+  display: flex;
+  gap: var(--espace-2);
+  align-items: center;
+}
+
+.formulaireEchecAffinity input {
+  padding: var(--espace-1) var(--espace-2);
+  border: 1px solid var(--color-border);
+  min-height: 36px;
+  font: inherit;
+}
+
+.formulaireEchecAffinity button {
+  border: 1px solid var(--color-ink);
+  background: none;
+  padding: var(--espace-1) var(--espace-3);
+  font-weight: 600;
+  cursor: pointer;
 }

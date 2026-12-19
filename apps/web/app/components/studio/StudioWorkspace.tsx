@@ -54,6 +54,41 @@ interface Photo {
   concepts: Concept[];
 }
 
+// Pont Affinity (19 déc. 2026) — voir AffinityBridgeJob côté API
+// (studio.service.ts, affinity-scripts.ts). Le travail réel se fait sur
+// l'ordinateur relié à ce compte (Affinity + IA Canva) ; cette interface ne
+// fait que demander un travail et afficher son statut/résultat.
+type AffinityJobType =
+  | "RETOUCHE_PRO"
+  | "GENERATION_IA_CANVA"
+  | "EDITION_GENERATIVE_IA_CANVA"
+  | "SUPPRESSION_ARRIERE_PLAN"
+  | "SELECTION_SUJET";
+
+type AffinityJobStatut = "EN_ATTENTE" | "EN_COURS" | "TERMINE" | "ECHEC" | "ANNULE";
+
+interface AffinityJob {
+  id: string;
+  type: AffinityJobType;
+  statut: AffinityJobStatut;
+  scriptId: string;
+  conceptId: string | null;
+  parametres: Record<string, string> | null;
+  resultatUrl: string | null;
+  erreur: string | null;
+  createdAt: string;
+}
+
+// Doit rester synchronisé avec RECETTES_AFFINITY (affinity-scripts.ts côté
+// API) — scriptId fermé, jamais inventé côté client.
+const RECETTES_AFFINITY_UI: { scriptId: string; labelKey: string; besoinConsigne: boolean }[] = [
+  { scriptId: "retouche-pro-v1", labelKey: "studio_affinityRetouchePro", besoinConsigne: false },
+  { scriptId: "generation-ia-canva-v1", labelKey: "studio_affinityGeneration", besoinConsigne: true },
+  { scriptId: "edition-generative-ia-canva-v1", labelKey: "studio_affinityEdition", besoinConsigne: true },
+  { scriptId: "suppression-arriere-plan-v1", labelKey: "studio_affinitySuppressionFond", besoinConsigne: false },
+  { scriptId: "selection-sujet-v1", labelKey: "studio_affinitySelectionSujet", besoinConsigne: false },
+];
+
 interface ProjetDetail extends ProjetResume {
   photos: Photo[];
 }
@@ -218,7 +253,7 @@ export function StudioWorkspace({
 
             <div className={styles.listePhotos}>
               {projetActif.photos.map((photo) => (
-                <PhotoCard key={photo.id} photo={photo} />
+                <PhotoCard key={photo.id} photo={photo} apiBase={apiBase} fetcher={fetcher} uploaderFichier={uploaderFichier} />
               ))}
             </div>
           </>
@@ -228,7 +263,17 @@ export function StudioWorkspace({
   );
 }
 
-function PhotoCard({ photo }: { photo: Photo }) {
+function PhotoCard({
+  photo,
+  apiBase,
+  fetcher,
+  uploaderFichier,
+}: {
+  photo: Photo;
+  apiBase: string;
+  fetcher: Fetcher;
+  uploaderFichier: (uploadUrl: string, fichier: File) => Promise<void>;
+}) {
   const { t } = useLocale();
 
   if (photo.statut === "ECHEC") {
@@ -289,6 +334,234 @@ function PhotoCard({ photo }: { photo: Photo }) {
         ))}
         {photo.concepts.length === 0 && <p className={styles.texteAttente}>{t("studio_traitementEnCours")}</p>}
       </div>
+
+      <PontAffinity photo={photo} apiBase={apiBase} fetcher={fetcher} uploaderFichier={uploaderFichier} />
     </div>
   );
+}
+
+function PontAffinity({
+  photo,
+  apiBase,
+  fetcher,
+  uploaderFichier,
+}: {
+  photo: Photo;
+  apiBase: string;
+  fetcher: Fetcher;
+  uploaderFichier: (uploadUrl: string, fichier: File) => Promise<void>;
+}) {
+  const { t } = useLocale();
+  const [jobs, setJobs] = useState<AffinityJob[] | null>(null);
+  const [scriptIdChoisi, setScriptIdChoisi] = useState(RECETTES_AFFINITY_UI[0].scriptId);
+  const [conceptChoisi, setConceptChoisi] = useState("");
+  const [consigne, setConsigne] = useState("");
+  const [demandeEnCours, setDemandeEnCours] = useState(false);
+  const [jobEnImport, setJobEnImport] = useState<string | null>(null);
+  const [jobEnEchec, setJobEnEchec] = useState<string | null>(null);
+  const [motifEchec, setMotifEchec] = useState("");
+  const [erreurLocale, setErreurLocale] = useState<string | null>(null);
+
+  const recette = RECETTES_AFFINITY_UI.find((r) => r.scriptId === scriptIdChoisi) ?? RECETTES_AFFINITY_UI[0];
+
+  async function chargerJobs() {
+    try {
+      const liste = await fetcher.get<AffinityJob[]>(`${apiBase}/photos/${photo.id}/affinity-jobs`);
+      setJobs(liste);
+    } catch (e) {
+      setErreurLocale((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    }
+  }
+
+  useEffect(() => {
+    chargerJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photo.id]);
+
+  // Tant qu'un travail est en attente/en cours, on réinterroge périodiquement
+  // — c'est l'agent planifié (ou une intervention manuelle) qui le fait
+  // avancer depuis l'ordinateur relié, jamais ce navigateur lui-même.
+  useEffect(() => {
+    const aUnTravailActif = jobs?.some((j) => j.statut === "EN_ATTENTE" || j.statut === "EN_COURS");
+    if (!aUnTravailActif) return;
+    const minuteur = setInterval(chargerJobs, 5000);
+    return () => clearInterval(minuteur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs]);
+
+  async function demanderTravail(e: React.FormEvent) {
+    e.preventDefault();
+    if (recette.besoinConsigne && !consigne.trim()) return;
+    setDemandeEnCours(true);
+    setErreurLocale(null);
+    try {
+      await fetcher.post(`${apiBase}/photos/${photo.id}/affinity-jobs`, {
+        scriptId: recette.scriptId,
+        conceptId: conceptChoisi || undefined,
+        parametres: recette.besoinConsigne ? { consigne: consigne.trim() } : undefined,
+      });
+      setConsigne("");
+      await chargerJobs();
+    } catch (e) {
+      setErreurLocale((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    } finally {
+      setDemandeEnCours(false);
+    }
+  }
+
+  // Appelable aussi bien par le propriétaire (dépôt manuel du fichier
+  // retouché) que par l'agent planifié piloté par contrôle d'ordinateur —
+  // un seul chemin de clôture, jamais deux implémentations à maintenir.
+  async function importerResultat(jobId: string, fichier: File) {
+    setJobEnImport(jobId);
+    setErreurLocale(null);
+    try {
+      const { uploadUrl, publicUrl, key } = await fetcher.post<{
+        uploadUrl: string;
+        publicUrl: string;
+        key: string;
+      }>(`/studio/affinity-jobs/${jobId}/resultat-url`, { contentType: fichier.type });
+      await uploaderFichier(uploadUrl, fichier);
+      await fetcher.post(`/studio/affinity-jobs/${jobId}/terminer`, { resultatKey: key, resultatUrl: publicUrl });
+      await chargerJobs();
+    } catch (e) {
+      setErreurLocale((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    } finally {
+      setJobEnImport(null);
+    }
+  }
+
+  async function envoyerEchec(jobId: string) {
+    if (!motifEchec.trim()) return;
+    setErreurLocale(null);
+    try {
+      await fetcher.post(`/studio/affinity-jobs/${jobId}/echouer`, { erreur: motifEchec.trim() });
+      setMotifEchec("");
+      setJobEnEchec(null);
+      await chargerJobs();
+    } catch (e) {
+      setErreurLocale((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    }
+  }
+
+  return (
+    <div className={styles.pontAffinity}>
+      <h3 className={styles.titrePontAffinity}>{t("studio_affinityTitre")}</h3>
+      <p className={styles.notePontAffinity}>{t("studio_affinityIntro")}</p>
+
+      <form className={styles.formulairePontAffinity} onSubmit={demanderTravail}>
+        <select value={scriptIdChoisi} onChange={(e) => setScriptIdChoisi(e.target.value)}>
+          {RECETTES_AFFINITY_UI.map((r) => (
+            <option key={r.scriptId} value={r.scriptId}>
+              {t(r.labelKey)}
+            </option>
+          ))}
+        </select>
+
+        {photo.concepts.length > 0 && (
+          <select
+            value={conceptChoisi}
+            onChange={(e) => setConceptChoisi(e.target.value)}
+            aria-label={t("studio_affinityConceptOptionnel")}
+          >
+            <option value="">{t("studio_affinityConceptAucun")}</option>
+            {photo.concepts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.code} — {c.nom}
+              </option>
+            ))}
+          </select>
+        )}
+
+        {recette.besoinConsigne && (
+          <input
+            type="text"
+            value={consigne}
+            onChange={(e) => setConsigne(e.target.value)}
+            placeholder={t("studio_affinityConsignePlaceholder")}
+            maxLength={500}
+          />
+        )}
+
+        <button
+          type="submit"
+          className={styles.boutonPrimaire}
+          disabled={demandeEnCours || (recette.besoinConsigne && !consigne.trim())}
+        >
+          {demandeEnCours ? t("studio_affinityDemandeEnCours") : t("studio_affinityDemander")}
+        </button>
+      </form>
+
+      {erreurLocale && <div className={styles.erreur}>{erreurLocale}</div>}
+
+      {jobs !== null && jobs.length === 0 && <p className={styles.texteAttente}>{t("studio_affinityAucunTravail")}</p>}
+
+      {jobs !== null && jobs.length > 0 && (
+        <ul className={styles.listeTravauxAffinity}>
+          {jobs.map((job) => (
+            <li key={job.id} className={styles.ligneTravailAffinity}>
+              <span className={`${styles.statutTravailAffinity} ${styles[`statut${job.statut}`]}`}>
+                {t(`studio_affinityStatut${libellecleStatut(job.statut)}`)}
+              </span>
+              <span>{t(RECETTES_AFFINITY_UI.find((r) => r.scriptId === job.scriptId)?.labelKey ?? "")}</span>
+
+              {job.statut === "TERMINE" && job.resultatUrl && (
+                <a href={job.resultatUrl} download target="_blank" rel="noreferrer" className={styles.lienExport}>
+                  {t("studio_affinityVoirResultat")}
+                </a>
+              )}
+
+              {job.statut === "ECHEC" && job.erreur && <p className={styles.erreurTravailAffinity}>{job.erreur}</p>}
+
+              {(job.statut === "EN_ATTENTE" || job.statut === "EN_COURS") && (
+                <div className={styles.actionsTravailAffinity}>
+                  <label className={styles.lienExport}>
+                    {jobEnImport === job.id ? t("studio_affinityImportEnCours") : t("studio_affinityImporterResultat")}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      disabled={jobEnImport === job.id}
+                      onChange={(e) => {
+                        const fichier = e.target.files?.[0];
+                        if (fichier) importerResultat(job.id, fichier);
+                      }}
+                    />
+                  </label>
+
+                  {jobEnEchec === job.id ? (
+                    <span className={styles.formulaireEchecAffinity}>
+                      <input
+                        type="text"
+                        value={motifEchec}
+                        onChange={(e) => setMotifEchec(e.target.value)}
+                        placeholder={t("studio_affinityMotifEchecPlaceholder")}
+                      />
+                      <button type="button" onClick={() => envoyerEchec(job.id)} disabled={!motifEchec.trim()}>
+                        {t("studio_affinityEnvoyer")}
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className={styles.lienExport} onClick={() => setJobEnEchec(job.id)}>
+                      {t("studio_affinitySignalerEchec")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function libellecleStatut(statut: AffinityJobStatut): string {
+  // EN_ATTENTE -> "EnAttente", EN_COURS -> "EnCours", etc. (clés i18n
+  // studio_affinityStatutEnAttente...) — évite cinq clés dupliquées en dur.
+  return statut
+    .toLowerCase()
+    .split("_")
+    .map((mot) => mot.charAt(0).toUpperCase() + mot.slice(1))
+    .join("");
 }
