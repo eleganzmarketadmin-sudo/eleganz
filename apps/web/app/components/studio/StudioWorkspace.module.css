@@ -371,3 +371,83 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Grille qualité à 100 points (19 déc. 2026, §13 du cahier des charges,
+   étape 5 "Qualité") — voir GrilleQualiteConcept dans StudioWorkspace.tsx. */
+.grilleQualite {
+  margin-top: var(--espace-2);
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--espace-2);
+}
+
+.boutonGrilleQualite {
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+/* Même palette que les statuts du pont Affinity ci-dessus : candidat
+   premium = succès, correction ciblée = avertissement, reprise = neutre/
+   informatif, rejet = danger — jamais une couleur décorative sans rapport
+   avec la sévérité réelle du verdict. */
+.verdictCANDIDAT_PREMIUM {
+  color: var(--color-vert-paiement-texte);
+}
+
+.verdictCORRECTION_CIBLEE {
+  color: var(--color-or-texte);
+}
+
+.verdictREPRISE {
+  color: var(--color-cobalt-texte);
+}
+
+.verdictREJET {
+  color: var(--color-flamme-texte);
+}
+
+.detailGrilleQualite {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin-top: var(--espace-2);
+}
+
+.ligneCritereQualite {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-2);
+}
+
+.libelleCritereQualite {
+  color: var(--color-texte-muted);
+}
+
+.libelleCritereQualite small {
+  color: var(--color-texte-muted);
+}
+
+.ligneCritereQualite input[type="number"] {
+  width: 4.5rem;
+  padding: var(--espace-1);
+  border: 1px solid var(--color-border);
+  font: inherit;
+  text-align: right;
+}
+
+.valeurCritereAutomatique {
+  font-weight: 600;
+  cursor: help;
+}
+
+.ligneDefautCritique {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-1);
+  color: var(--color-flamme-texte);
+}

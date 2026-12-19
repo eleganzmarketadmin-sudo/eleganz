@@ -11,6 +11,7 @@ import { CreateStudioProjectDto } from "./dto/create-project.dto";
 import { RequestPhotoUploadDto } from "./dto/request-photo-upload.dto";
 import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto, EchecAffinityJobDto, RecupererResultatAffinityJobDto } from "./dto/create-affinity-job.dto";
+import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 
 const TYPES_RESULTAT_AUTORISES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -74,6 +75,17 @@ export class StudioController {
   @Get("photos/:photoId")
   obtenirPhoto(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
     return this.studioService.obtenirPhoto(user.id, photoId);
+  }
+
+  // Grille qualité à 100 points (§13 du cahier des charges, étape 5
+  // "Qualité") — voir studio.service.ts::soumettreQualiteConcept.
+  @Post("concepts/:conceptId/qualite")
+  soumettreQualite(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: SoumettreQualiteDto,
+  ) {
+    return this.studioService.soumettreQualiteConcept(user.id, conceptId, dto);
   }
 
   // ───────────────────────────────────────────────────────────────────
@@ -211,6 +223,16 @@ export class ShopStudioController {
     @Param("photoId") photoId: string,
   ) {
     return this.studioService.obtenirPhoto(user.id, photoId, shopId);
+  }
+
+  @Post("concepts/:conceptId/qualite")
+  soumettreQualite(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: SoumettreQualiteDto,
+  ) {
+    return this.studioService.soumettreQualiteConcept(user.id, conceptId, dto, shopId);
   }
 
   @Post("photos/:photoId/affinity-jobs")

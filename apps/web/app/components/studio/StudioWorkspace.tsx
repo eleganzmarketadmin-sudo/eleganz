@@ -35,6 +35,21 @@ interface Diagnostic {
   dominante: { r: number; g: number; b: number };
 }
 
+// Grille qualité à 100 points (19 déc. 2026, §13 du cahier des charges,
+// étape 5 "Qualité") — voir qualite.ts côté API pour la liste fermée des
+// 10 critères (CRITERES_QUALITE) ; ce type miroir ne redéfinit rien, il
+// reflète seulement ce que le serveur renvoie.
+interface CritereQualite {
+  cle: string;
+  libelle: string;
+  pointsMax: number;
+  pointsObtenus: number | null;
+  automatique: boolean;
+  commentaire: string | null;
+}
+
+type VerdictQualite = "CANDIDAT_PREMIUM" | "CORRECTION_CIBLEE" | "REPRISE" | "REJET";
+
 interface Concept {
   id: string;
   code: "A" | "B" | "C";
@@ -43,6 +58,10 @@ interface Concept {
   recette: string;
   previewUrl: string | null;
   exportUrl: string | null;
+  qualiteCriteres: CritereQualite[] | null;
+  qualiteTotal: number | null;
+  qualiteVerdict: VerdictQualite | null;
+  qualiteDefautCritique: boolean;
 }
 
 interface Photo {
@@ -158,6 +177,25 @@ export function StudioWorkspace({
     }
   }
 
+  // Étape 6 "Industrialisation" (19 déc. 2026) — depuis que ajouterPhoto()
+  // ne traite plus les photos en ligne (voir studio-processing.service.ts
+  // côté API), une photo fraîchement importée reste IMPORTEE puis
+  // EN_PRODUCTION pendant que le worker en tâche de fond s'en occupe ;
+  // sans ce polling l'écran resterait figé sur "en file d'attente" jusqu'au
+  // prochain rechargement manuel de la page. Même convention que le
+  // polling des jobs Affinity plus bas (PontAffinity) : on ne scrute que
+  // tant qu'il reste vraiment quelque chose à attendre, jamais en continu.
+  useEffect(() => {
+    if (!projetActif) return;
+    const aDesPhotosEnTraitement = projetActif.photos.some(
+      (p) => p.statut === "IMPORTEE" || p.statut === "EN_PRODUCTION" || p.statut === "ANALYSEE",
+    );
+    if (!aDesPhotosEnTraitement) return;
+    const minuteur = setInterval(() => ouvrirProjet(projetActif.id), 4000);
+    return () => clearInterval(minuteur);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projetActif?.id, projetActif?.photos]);
+
   async function creerProjet(e: React.FormEvent) {
     e.preventDefault();
     if (!nomNouveauProjet.trim()) return;
@@ -175,14 +213,29 @@ export function StudioWorkspace({
     }
   }
 
+  // Étape 6 "Industrialisation" (cahier des charges §15 : "10 photos ×
+  // 3 variantes"). Le lot précédent était plafonné à 3 parce que le
+  // traitement était synchrone (voir studio.service.ts avant le 19 déc.
+  // 2026) : chaque photo coûtait plusieurs secondes DANS la requête HTTP,
+  // donc au-delà de 3 fichiers le navigateur risquait le timeout. Le
+  // traitement tourne maintenant en tâche de fond (StudioProcessingService
+  // côté API, voir studio.module.ts) : l'étape coûteuse — diagnostic +
+  // 3 recettes sharp — ne bloque plus la requête d'import. La limite ici
+  // n'est donc plus un palier technique mais une marge de confort pour
+  // l'étape 6 (10 photos visées) : on borne à 15 pour éviter qu'un import
+  // par dossier entier (ex. centaines de fichiers) ne sature la file.
+  const MAX_PHOTOS_PAR_IMPORT = 15;
+
   async function importerPhotos(fichiers: FileList | null) {
     if (!fichiers || fichiers.length === 0 || !projetActif) return;
-    // §15 du cahier des charges : "priorise une chaîne verticale complète
-    // sur TROIS photos" — ce premier incrément reste volontairement limité
-    // à un petit lot à la fois (traitement synchrone, voir studio.service.ts).
-    const lot = Array.from(fichiers).slice(0, 3);
+    const tousLesFichiers = Array.from(fichiers);
+    const lot = tousLesFichiers.slice(0, MAX_PHOTOS_PAR_IMPORT);
+    setErreur(
+      tousLesFichiers.length > MAX_PHOTOS_PAR_IMPORT
+        ? t("studio_lotTropGrand").replace("{n}", String(MAX_PHOTOS_PAR_IMPORT))
+        : null,
+    );
     setEnvoiEnCours(true);
-    setErreur(null);
     try {
       for (const fichier of lot) {
         if (!["image/jpeg", "image/png", "image/webp"].includes(fichier.type)) {
@@ -195,6 +248,11 @@ export function StudioWorkspace({
           key: string;
         }>(`${apiBase}/projects/${projetActif.id}/photos/upload-url`, { contentType: fichier.type });
         await uploaderFichier(uploadUrl, fichier);
+        // Chaque création renvoie IMMÉDIATEMENT (statut IMPORTEE) — le
+        // traitement réel (diagnostic + 3 concepts) est repris en tâche de
+        // fond par StudioProcessingService ; voir le polling ci-dessus
+        // (useEffect sur projetActif.photos) qui rafraîchit l'écran au fur
+        // et à mesure que chaque photo du lot devient PRETE/ECHEC.
         await fetcher.post(`${apiBase}/projects/${projetActif.id}/photos`, {
           key,
           publicUrl,
@@ -356,10 +414,15 @@ function PhotoCard({
                   {t("studio_exporter")}
                 </a>
               )}
+              <GrilleQualiteConcept concept={concept} apiBase={apiBase} fetcher={fetcher} />
             </div>
           </div>
         ))}
-        {photo.concepts.length === 0 && <p className={styles.texteAttente}>{t("studio_traitementEnCours")}</p>}
+        {photo.concepts.length === 0 && (
+          <p className={styles.texteAttente}>
+            {photo.statut === "IMPORTEE" ? t("studio_enFileAttente") : t("studio_traitementEnCours")}
+          </p>
+        )}
       </div>
 
       <PontAffinity photo={photo} apiBase={apiBase} fetcher={fetcher} uploaderFichier={uploaderFichier} />
@@ -591,4 +654,119 @@ function libellecleStatut(statut: AffinityJobStatut): string {
     .split("_")
     .map((mot) => mot.charAt(0).toUpperCase() + mot.slice(1))
     .join("");
+}
+
+const LIBELLES_VERDICT_QUALITE: Record<VerdictQualite, string> = {
+  CANDIDAT_PREMIUM: "studio_qualiteVerdictCandidatPremium",
+  CORRECTION_CIBLEE: "studio_qualiteVerdictCorrectionCiblee",
+  REPRISE: "studio_qualiteVerdictReprise",
+  REJET: "studio_qualiteVerdictRejet",
+};
+
+/**
+ * Grille qualité à 100 points (19 déc. 2026, §13 du cahier des charges,
+ * étape 5 "Qualité") — affiche les 10 critères d'un concept (2 remplis
+ * automatiquement par le serveur, 8 à remplir par un humain — voir
+ * qualite.ts côté API) et permet de soumettre/ajuster les notes. Repliée
+ * par défaut pour ne pas alourdir chaque carte concept ; le badge
+ * (total/verdict, ou "à compléter") reste toujours visible.
+ */
+function GrilleQualiteConcept({
+  concept,
+  apiBase,
+  fetcher,
+}: {
+  concept: Concept;
+  apiBase: string;
+  fetcher: Fetcher;
+}) {
+  const { t } = useLocale();
+  const [ouvert, setOuvert] = useState(false);
+  const [notes, setNotes] = useState<Record<string, number>>({});
+  const [defautCritique, setDefautCritique] = useState(concept.qualiteDefautCritique);
+  const [envoiEnCours, setEnvoiEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const criteres = concept.qualiteCriteres ?? [];
+  const grilleComplete = criteres.length > 0 && criteres.every((c) => typeof c.pointsObtenus === "number");
+
+  function valeurActuelle(critere: CritereQualite): number {
+    if (critere.cle in notes) return notes[critere.cle];
+    return critere.pointsObtenus ?? 0;
+  }
+
+  async function soumettre() {
+    setEnvoiEnCours(true);
+    setErreur(null);
+    try {
+      const criteresSoumis = criteres
+        .filter((c) => !c.automatique || c.cle in notes)
+        .map((c) => ({ cle: c.cle, pointsObtenus: valeurActuelle(c) }));
+      await fetcher.post(`${apiBase}/concepts/${concept.id}/qualite`, {
+        criteres: criteresSoumis,
+        defautCritique,
+      });
+      setNotes({});
+    } catch (e) {
+      setErreur((e as { message?: string }).message ?? t("studio_erreurGenerique"));
+    } finally {
+      setEnvoiEnCours(false);
+    }
+  }
+
+  return (
+    <div className={styles.grilleQualite}>
+      <button type="button" className={styles.boutonGrilleQualite} onClick={() => setOuvert((v) => !v)}>
+        {grilleComplete ? (
+          <span className={styles[`verdict${concept.qualiteVerdict}`]}>
+            {concept.qualiteTotal}/100 · {t(LIBELLES_VERDICT_QUALITE[concept.qualiteVerdict as VerdictQualite])}
+          </span>
+        ) : (
+          <span>{t("studio_qualiteACompleter")}</span>
+        )}
+      </button>
+
+      {ouvert && (
+        <div className={styles.detailGrilleQualite}>
+          {erreur && <p className={styles.erreur}>{erreur}</p>}
+          {criteres.map((critere) => (
+            <div key={critere.cle} className={styles.ligneCritereQualite}>
+              <span className={styles.libelleCritereQualite}>
+                {critere.libelle} <small>/{critere.pointsMax}</small>
+              </span>
+              {critere.automatique ? (
+                <span className={styles.valeurCritereAutomatique} title={critere.commentaire ?? ""}>
+                  {critere.pointsObtenus ?? "—"}
+                </span>
+              ) : (
+                <input
+                  type="number"
+                  min={0}
+                  max={critere.pointsMax}
+                  value={valeurActuelle(critere)}
+                  onChange={(e) =>
+                    setNotes((n) => ({
+                      ...n,
+                      [critere.cle]: Math.max(0, Math.min(critere.pointsMax, Number(e.target.value))),
+                    }))
+                  }
+                />
+              )}
+            </div>
+          ))}
+          <label className={styles.ligneDefautCritique}>
+            <input
+              type="checkbox"
+              checked={defautCritique}
+              onChange={(e) => setDefautCritique(e.target.checked)}
+            />
+            {t("studio_qualiteDefautCritique")}
+          </label>
+          <button type="button" className={styles.boutonPrimaire} onClick={soumettre} disabled={envoiEnCours}>
+            {envoiEnCours ? t("studio_qualiteEnvoiEnCours") : t("studio_qualiteEnregistrer")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }

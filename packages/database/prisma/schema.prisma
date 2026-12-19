@@ -590,6 +590,11 @@ model User {
   // chaque opération, distinct du propriétaire du projet quand un membre
   // de boutique autorisé déclenche la demande.
   affinityBridgeJobs AffinityBridgeJob[]
+  // Grille qualité à 100 points (19 déc. 2026, étape 5 "Qualité" §13 du
+  // cahier des charges) — qui a VALIDÉ humainement les critères artistiques
+  // d'un concept (voir StudioConcept.qualite* ci-dessous) ; distinct du
+  // propriétaire du projet pour la même raison que affinityBridgeJobs.
+  studioConceptsQualiteValidee StudioConcept[] @relation("StudioConceptQualiteValidateur")
   // Équipe institution (16 nov. 2026) — voir le commentaire sur
   // InstitutionStaff. Relation 1-1 optionnelle : un compte ELEGANZ
   // n'appartient qu'à une seule institution au plus.
@@ -4655,12 +4660,51 @@ model StudioConcept {
   exportUrl  String?
   exportKey  String?
 
+  // Grille qualité à 100 points (19 déc. 2026, étape 5 "Qualité", §13 du
+  // cahier des charges "ELEGANZ Creative Studio AI" : "Évalue chaque
+  // variante à l'aide d'une grille explicite sur 100 points. Les contrôles
+  // automatiques vérifient les fichiers et signaux mesurables ;
+  // l'évaluation artistique reste indicative et doit pouvoir être examinée
+  // par une personne.") qualiteCriteres porte les 10 critères de la grille
+  // (cle, libelle, pointsMax, pointsObtenus: number|null, automatique:
+  // boolean, commentaire) — structure exacte dans qualite.ts::CRITERES_
+  // QUALITE, jamais recréée à la main ailleurs. Seuls 2 des 10 critères
+  // (Export, Netteté/détails — 10 points sur 100) sont remplis
+  // automatiquement à la création du concept (fichiers et signaux
+  // mesurables, voir studio-processing.service.ts) ; les 8 autres
+  // (incluant la colorimétrie — "harmonie, carnation" exige un œil humain,
+  // pas seulement un signal mesurable) restent `pointsObtenus: null`
+  // jusqu'à ce qu'un humain les remplisse via l'écran (POST .../qualite).
+  // qualiteTotal/qualiteVerdict ne sont JAMAIS calculés côté client :
+  // qualite.ts::calculerTotalEtVerdict() recalcule toujours côté serveur à
+  // partir de qualiteCriteres, seuils du §13 (95-100 premium, 85-94
+  // correction ciblée, 70-84 reprise, <70 rejet, jamais une garantie).
+  qualiteCriteres        Json?
+  qualiteTotal           Int?
+  qualiteVerdict         StudioQualiteVerdict?
+  // "Tout défaut critique (visage dénaturé, fichier corrompu, montage
+  // manifeste, atteinte à la confidentialité) bloque la validation, même
+  // avec un score élevé" (§13) — champ séparé du total/verdict pour que ce
+  // blocage reste visible et vérifiable même si quelqu'un modifie les
+  // critères ensuite.
+  qualiteDefautCritique  Boolean   @default(false)
+  qualiteValideeParUserId String?
+  qualiteValideePar      User?     @relation("StudioConceptQualiteValidateur", fields: [qualiteValideeParUserId], references: [id])
+  qualiteValideeAt       DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   affinityBridgeJobs AffinityBridgeJob[]
 
   @@unique([photoId, code])
+}
+
+enum StudioQualiteVerdict {
+  CANDIDAT_PREMIUM
+  CORRECTION_CIBLEE
+  REPRISE
+  REJET
 }
 
 // ───────────────────────────────────────────────────────────────────────

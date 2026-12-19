@@ -5,8 +5,9 @@ import { StorageService } from "../storage/storage.service";
 import { CreateStudioProjectDto } from "./dto/create-project.dto";
 import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto } from "./dto/create-affinity-job.dto";
-import { analyserPhoto, genererTroisConcepts } from "./recettes";
+import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 import { trouverRecette } from "./affinity-scripts";
+import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, type CritereQualite } from "./qualite";
 
 /**
  * Studio Créatif IA ELEGANZ — premier incrément (19 déc. 2026, cahier des
@@ -95,6 +96,20 @@ export class StudioService {
    * blocage invisible (§4 du cahier des charges : "tout blocage doit être
    * visible dans le tableau de bord").
    */
+  /**
+   * Étape 6 "Industrialisation" (19 déc. 2026, cahier des charges §15 :
+   * "10 photos × 3 variantes, reprise...") — jusqu'ici ajouterPhoto()
+   * traitait l'image EN LIGNE dans la requête HTTP (diagnostic + 3 recettes
+   * sharp synchrones), viable pour 1-3 photos mais pas pour un vrai lot : la
+   * requête du navigateur resterait ouverte des dizaines de secondes, et une
+   * coupure réseau en cours de route aurait perdu le travail déjà fait sans
+   * aucune trace. Cette méthode ne fait plus que CRÉER la ligne en statut
+   * IMPORTEE (file d'attente persistante en base, pas en mémoire) ; le
+   * traitement réel est repris par StudioProcessingService (voir ce
+   * fichier), qui tourne en tâche de fond et peut survivre un redémarrage —
+   * voir son en-tête pour la logique de reprise et de limitation de
+   * concurrence.
+   */
   async ajouterPhoto(userId: string, projectId: string, dto: CreateStudioPhotoDto, shopId?: string) {
     const projet = await this.prisma.studioProject.findUnique({ where: { id: projectId } });
     if (!projet) throw new NotFoundException("Projet introuvable.");
@@ -105,78 +120,24 @@ export class StudioService {
       throw new BadRequestException("Cette clé de stockage ne correspond pas à ce projet.");
     }
 
-    const photoId = randomUUID();
-
-    let originalBuffer: Buffer;
-    try {
-      originalBuffer = await this.storage.telechargerObjet(dto.key);
-    } catch {
-      throw new BadRequestException(
-        "Impossible de relire le fichier envoyé — vérifiez que l'upload direct vers le stockage s'est bien terminé avant de confirmer.",
-      );
-    }
-
-    try {
-      const { diagnostic, orienteeBuffer } = await analyserPhoto(originalBuffer);
-      const concepts = await genererTroisConcepts(orienteeBuffer, diagnostic);
-
-      const conceptsAvecFichiers = await Promise.all(
-        concepts.map(async (concept) => {
-          const prefixeConcept = `studio/${projectId}/photos/${photoId}/${concept.code}`;
-          const [preview, exportFichier] = await Promise.all([
-            this.storage.televerserBuffer(`${prefixeConcept}/apercu.jpg`, concept.preview, "image/jpeg"),
-            this.storage.televerserBuffer(`${prefixeConcept}/export.jpg`, concept.export, "image/jpeg"),
-          ]);
-          return { concept, preview, exportFichier };
-        }),
-      );
-
-      return await this.prisma.studioPhoto.create({
-        data: {
-          id: photoId,
-          projectId,
-          originalKey: dto.key,
-          originalUrl: dto.publicUrl,
-          largeurOriginale: diagnostic.largeur,
-          hauteurOriginale: diagnostic.hauteur,
-          formatOriginal: diagnostic.format,
-          poidsOctets: originalBuffer.length,
-          statut: "PRETE",
-          diagnostic: diagnostic as unknown as object,
-          concepts: {
-            create: conceptsAvecFichiers.map(({ concept, preview, exportFichier }) => ({
-              code: concept.code,
-              nom: concept.nom,
-              intention: concept.intention,
-              recette: concept.recette,
-              parametres: concept.parametres as unknown as object,
-              previewUrl: preview.publicUrl,
-              previewKey: preview.key,
-              exportUrl: exportFichier.publicUrl,
-              exportKey: exportFichier.key,
-            })),
-          },
-        },
-        include: { concepts: true },
-      });
-    } catch (erreur) {
-      const message = erreur instanceof Error ? erreur.message : "Échec du traitement de la photo.";
-      return this.prisma.studioPhoto.create({
-        data: {
-          id: photoId,
-          projectId,
-          originalKey: dto.key,
-          originalUrl: dto.publicUrl,
-          largeurOriginale: 0,
-          hauteurOriginale: 0,
-          formatOriginal: dto.contentType,
-          poidsOctets: originalBuffer.length,
-          statut: "ECHEC",
-          erreur: message,
-        },
-        include: { concepts: true },
-      });
-    }
+    return this.prisma.studioPhoto.create({
+      data: {
+        id: randomUUID(),
+        projectId,
+        originalKey: dto.key,
+        originalUrl: dto.publicUrl,
+        // Dimensions/poids réels renseignés par le worker une fois le
+        // fichier effectivement relu et décodé (ci-dessous, 0 est un
+        // placeholder explicite, jamais affiché tel quel côté interface
+        // tant que statut === IMPORTEE).
+        largeurOriginale: 0,
+        hauteurOriginale: 0,
+        formatOriginal: dto.contentType,
+        poidsOctets: 0,
+        statut: "IMPORTEE",
+      },
+      include: { concepts: true },
+    });
   }
 
   async obtenirPhoto(userId: string, photoId: string, shopId?: string) {
@@ -187,6 +148,68 @@ export class StudioService {
     if (!photo) throw new NotFoundException("Photo introuvable.");
     this.verifierAcces(photo.project, userId, shopId);
     return photo;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Grille qualité à 100 points (19 déc. 2026, étape 5 "Qualité", §13 du
+  // cahier des charges). Les 2 critères automatiques (nettete_details,
+  // export) sont déjà remplis à la création du concept (voir
+  // studio-processing.service.ts) ; cette route laisse un humain — le rôle
+  // "Contrôleur qualité" du §4 — compléter ou ajuster n'importe quel
+  // critère de la grille (y compris, s'il le juge nécessaire et le
+  // documente dans `commentaire`, corriger un critère automatique) et
+  // signaler un défaut critique. Le total/verdict ne sont JAMAIS acceptés
+  // du client : toujours recalculés ici à partir des points soumis (voir
+  // qualite.ts::calculerTotalEtVerdict), pour qu'aucun verdict "candidat
+  // premium" ne puisse être forgé côté client.
+  // ─────────────────────────────────────────────────────────────────────
+
+  async soumettreQualiteConcept(userId: string, conceptId: string, dto: SoumettreQualiteDto, shopId?: string) {
+    const concept = await this.prisma.studioConcept.findUnique({
+      where: { id: conceptId },
+      include: { photo: { include: { project: true } } },
+    });
+    if (!concept) throw new NotFoundException("Concept introuvable.");
+    this.verifierAcces(concept.photo.project, userId, shopId);
+
+    const grilleActuelle: CritereQualite[] =
+      (concept.qualiteCriteres as unknown as CritereQualite[] | null) ?? construireGrilleInitiale();
+
+    for (const soumis of dto.criteres) {
+      const definition = CRITERES_QUALITE.find((c) => c.cle === soumis.cle);
+      if (!definition) {
+        throw new BadRequestException(`Critère qualité inconnu : "${soumis.cle}".`);
+      }
+      if (
+        typeof soumis.pointsObtenus !== "number" ||
+        soumis.pointsObtenus < 0 ||
+        soumis.pointsObtenus > definition.pointsMax
+      ) {
+        throw new BadRequestException(
+          `"${definition.libelle}" doit être noté entre 0 et ${definition.pointsMax} points.`,
+        );
+      }
+      const critereAMettreAJour = grilleActuelle.find((c) => c.cle === soumis.cle);
+      if (critereAMettreAJour) {
+        critereAMettreAJour.pointsObtenus = soumis.pointsObtenus;
+        critereAMettreAJour.commentaire = soumis.commentaire ?? critereAMettreAJour.commentaire;
+      }
+    }
+
+    const defautCritique = dto.defautCritique ?? concept.qualiteDefautCritique ?? false;
+    const { total, verdict } = calculerTotalEtVerdict(grilleActuelle, defautCritique);
+
+    return this.prisma.studioConcept.update({
+      where: { id: conceptId },
+      data: {
+        qualiteCriteres: grilleActuelle as unknown as object,
+        qualiteTotal: total,
+        qualiteVerdict: verdict,
+        qualiteDefautCritique: defautCritique,
+        qualiteValideeParUserId: userId,
+        qualiteValideeAt: new Date(),
+      },
+    });
   }
 
   // ─────────────────────────────────────────────────────────────────────
