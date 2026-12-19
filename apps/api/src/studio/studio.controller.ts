@@ -15,6 +15,7 @@ import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
 import { ExporterConceptAvanceDto } from "./dto/export-avance.dto";
 import { MettreAJourParametresProjetDto } from "./dto/parametres-projet.dto";
+import { CreerDesignDto } from "./dto/design-collections.dto";
 
 const TYPES_RESULTAT_AUTORISES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -230,6 +231,27 @@ export class StudioController {
   @Get("bibliotheque/styles-apprecies")
   listerStylesApprecies(@CurrentUser() user: AuthenticatedUser) {
     return this.studioService.listerStylesApprecies(user.id);
+  }
+
+  // Design et collections (§11) — catalogue de gabarits natifs (sharp +
+  // SVG), voir design-gabarits.ts.
+  @Get("design/gabarits")
+  listerGabaritsDesign() {
+    return this.studioService.listerGabaritsDesign();
+  }
+
+  @Post("concepts/:conceptId/designs")
+  creerDesign(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: CreerDesignDto,
+  ) {
+    return this.studioService.creerDesign(user.id, conceptId, dto);
+  }
+
+  @Get("projects/:projectId/designs")
+  listerDesignsProjet(@CurrentUser() user: AuthenticatedUser, @Param("projectId") projectId: string) {
+    return this.studioService.listerDesignsProjet(user.id, projectId);
   }
 
   /**
@@ -510,5 +532,31 @@ export class ShopStudioController {
   @Get("bibliotheque/styles-apprecies")
   listerStylesApprecies(@CurrentUser() user: AuthenticatedUser, @Param("shopId") shopId: string) {
     return this.studioService.listerStylesApprecies(user.id, shopId);
+  }
+
+  // Design et collections (§11) — le catalogue de gabarits est identique
+  // quel que soit l'accès (données statiques, jamais scopées).
+  @Get("design/gabarits")
+  listerGabaritsDesign() {
+    return this.studioService.listerGabaritsDesign();
+  }
+
+  @Post("concepts/:conceptId/designs")
+  creerDesign(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: CreerDesignDto,
+  ) {
+    return this.studioService.creerDesign(user.id, conceptId, dto, shopId);
+  }
+
+  @Get("projects/:projectId/designs")
+  listerDesignsProjet(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("projectId") projectId: string,
+  ) {
+    return this.studioService.listerDesignsProjet(user.id, projectId, shopId);
   }
 }

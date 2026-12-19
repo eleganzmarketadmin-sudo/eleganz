@@ -1,5 +1,6 @@
 import { IsIn, IsInt, IsOptional, Min } from "class-validator";
 import { FORMATS_EXPORT_AUTORISES, RESOLUTIONS_EXPORT_AUTORISEES } from "../export-avance";
+import { GABARIT_IDS_DESIGN } from "../design-gabarits";
 
 const CONFIDENTIALITES_AUTORISEES = ["PARTAGE_EQUIPE", "PRIVE"] as const;
 
@@ -29,4 +30,11 @@ export class MettreAJourParametresProjetDto {
   @IsOptional()
   @IsIn(RESOLUTIONS_EXPORT_AUTORISEES)
   resolutionExportDefaut?: (typeof RESOLUTIONS_EXPORT_AUTORISEES)[number] | null;
+
+  // Gabarit par défaut de la collection ("Design et collections", §11) —
+  // une simple pré-sélection, jamais un verrou (voir le commentaire sur
+  // schema.prisma::StudioProject.gabaritCollectionDefaut).
+  @IsOptional()
+  @IsIn(GABARIT_IDS_DESIGN)
+  gabaritCollectionDefaut?: string | null;
 }

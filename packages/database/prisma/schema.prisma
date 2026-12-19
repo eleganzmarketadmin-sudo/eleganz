@@ -598,6 +598,9 @@ model User {
   // Export avancé (19 déc. 2026, §11) — qui a explicitement demandé chaque
   // export formaté/dimensionné, voir StudioExport ci-dessous.
   studioExports StudioExport[]
+  // Design et collections (19 déc. 2026, §11) — qui a composé chaque
+  // création, voir StudioDesignCreation ci-dessous.
+  studioDesignCreations StudioDesignCreation[]
   // Équipe institution (16 nov. 2026) — voir le commentaire sur
   // InstitutionStaff. Relation 1-1 optionnelle : un compte ELEGANZ
   // n'appartient qu'à une seule institution au plus.
@@ -4637,10 +4640,17 @@ model StudioProject {
   //   - formatExportDefaut / resolutionExportDefaut : pré-remplissent
   //     seulement le formulaire d'export avancé (exporterConceptAvance),
   //     jamais appliqués en silence sans que l'utilisateur ne les voie.
+  //   - gabaritCollectionDefaut : pré-remplit seulement le sélecteur de
+  //     gabarit dans "Design et collections" (voir design-gabarits.ts) —
+  //     une "cohérence de collection" honnête au sens du §16 ("Une
+  //     collection peut rester cohérente sans être uniforme") : une
+  //     SUGGESTION par défaut, jamais un verrou qui empêcherait de choisir
+  //     un autre gabarit pour une photo donnée.
   confidentialite            StudioConfidentialite @default(PARTAGE_EQUIPE)
   plafondJobsAffinityMensuel Int?
   formatExportDefaut         String?
   resolutionExportDefaut     String?
+  gabaritCollectionDefaut    String?
 
   photos StudioPhoto[]
 
@@ -4750,6 +4760,9 @@ model StudioConcept {
   revisions StudioConceptRevision[]
   // Export avancé (19 déc. 2026, §11) — voir StudioExport ci-dessous.
   exports   StudioExport[]
+  // Design et collections (19 déc. 2026, §11) — voir StudioDesignCreation
+  // ci-dessous.
+  designCreations StudioDesignCreation[]
 
   // Retiré le 19 déc. 2026 : @@unique([photoId, code]) limitait chaque photo
   // à exactement une A, une B, une C et RIEN d'autre — incompatible avec les
@@ -4830,6 +4843,50 @@ model StudioExport {
   // vérifier que le fichier téléchargé correspond bien à cet export précis
   // (§12 : "checksum").
   checksum String
+
+  demandeParUserId String
+  demandePar       User   @relation(fields: [demandeParUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([conceptId])
+}
+
+// ───────────────────────────────────────────────────────────────────────
+// Design et collections (19 déc. 2026) — §11 du cahier des charges, menu
+// dédié : "Cartes, cadres, affiches, albums, cohérence de collection,
+// personnalisation." Décision du propriétaire (AskUserQuestion) : "Moteur
+// natif ELEGANZ" — composition déterministe par sharp (photo + SVG de
+// cadre/texte), jamais une intégration Canva. Voir
+// apps/api/src/studio/design-gabarits.ts pour le catalogue FERMÉ de
+// gabarits réels (jamais un "gabarit" qui n'existe pas).
+// ───────────────────────────────────────────────────────────────────────
+model StudioDesignCreation {
+  id        String        @id @default(uuid())
+  conceptId String
+  concept   StudioConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  // Identifiant du gabarit appliqué — doit exister dans
+  // design-gabarits.ts::GABARITS_DESIGN (traçabilité, même principe que
+  // StudioConcept.recette : on sait toujours EXACTEMENT quelle composition
+  // a produit ce fichier).
+  gabarit String
+
+  // Texte et couleur d'accent choisis par l'utilisateur — toujours
+  // échappés avant insertion dans le SVG (voir
+  // design-gabarits.ts::echapperXml), jamais une confiance aveugle dans du
+  // texte libre.
+  titre      String?
+  sousTitre  String?
+  accentHex  String?
+
+  largeur Int
+  hauteur Int
+
+  previewUrl String?
+  previewKey String?
+  exportUrl  String?
+  exportKey  String?
 
   demandeParUserId String
   demandePar       User   @relation(fields: [demandeParUserId], references: [id])

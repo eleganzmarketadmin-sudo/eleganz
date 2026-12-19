@@ -8,6 +8,7 @@ import { CentreAffinity } from "./CentreAffinity";
 import { ProductionQualite } from "./ProductionQualite";
 import { ExportParametres } from "./ExportParametres";
 import { Bibliotheque } from "./Bibliotheque";
+import { DesignCollections } from "./DesignCollections";
 import styles from "./StudioShell.module.css";
 
 /**
@@ -16,7 +17,7 @@ import styles from "./StudioShell.module.css";
  * "MISSION CORRECTIVE" du propriétaire : "une interface minimaliste
  * d'importation de photographies" n'est PAS le logiciel attendu). Le §11
  * liste exactement 8 menus ; cette coquille les affiche TOUS — jamais un
- * menu caché ou supprimé — mais seuls six sont profonds à ce stade
+ * menu caché ou supprimé — mais seuls sept sont profonds à ce stade
  * (séquencement "profondeur d'abord" choisi par le propriétaire) :
  *
  *   - Studio créatif       → StudioWorkspace.tsx (inchangé, fonctionne déjà)
@@ -27,17 +28,28 @@ import styles from "./StudioShell.module.css";
  *   - Bibliothèque         → Bibliotheque.tsx (19 déc. 2026 — modèles et
  *     styles appréciés réels ; LUT/textures/polices/licences honnêtement
  *     "bientôt disponible" À L'INTÉRIEUR de cet espace, voir ce fichier)
+ *   - Design et collections → DesignCollections.tsx (19 déc. 2026 — moteur
+ *     natif ELEGANZ : catalogue FERMÉ de 4 gabarits réels composés par
+ *     sharp + SVG, voir apps/api/src/studio/design-gabarits.ts ; jamais une
+ *     intégration Canva, jamais un éditeur libre)
  *
- * Les 2 autres entrées du §11 sont RÉELLES dans la navigation (jamais
- * retirées "au nom de la simplification") mais affichent honnêtement
- * "bientôt disponible" tant qu'aucune fonctionnalité réelle n'est branchée
- * derrière — jamais un bouton qui prétend faire quelque chose qu'il ne fait
- * pas (règle explicite du propriétaire : "chaque menu, sous-menu et bouton
- * doit correspondre à une fonctionnalité réellement opérationnelle").
+ * La seule entrée du §11 encore RÉELLE dans la navigation (jamais retirée
+ * "au nom de la simplification") mais affichant honnêtement "bientôt
+ * disponible" tant qu'aucune fonctionnalité réelle n'est branchée derrière
+ * est Accueil / Projets — jamais un bouton qui prétend faire quelque chose
+ * qu'il ne fait pas (règle explicite du propriétaire : "chaque menu,
+ * sous-menu et bouton doit correspondre à une fonctionnalité réellement
+ * opérationnelle").
  *
- * Limite connue et assumée de cette étape : les deux espaces profonds
- * gardent CHACUN leur propre sélecteur de projet (pas d'état de projet
- * partagé entre menus) — voir le commentaire dans GalerieValidation.tsx.
+ * Le Directeur artistique conversationnel (§11, requis par la "MISSION
+ * CORRECTIVE" — connexion d'un vrai assistant conversationnel, approuvée
+ * par le propriétaire) n'est PAS un menu séparé du §11 : il reste à
+ * construire À L'INTÉRIEUR de la carte de chaque photographie (voir
+ * GalerieValidation.tsx), pas encore commencé à ce stade.
+ *
+ * Limite connue et assumée de cette étape : chaque espace profond garde
+ * SON PROPRE sélecteur de projet (pas d'état de projet partagé entre
+ * menus) — voir le commentaire dans GalerieValidation.tsx.
  */
 
 type MenuId =
@@ -53,7 +65,7 @@ type MenuId =
 const MENUS: { id: MenuId; labelKey: string; disponible: boolean }[] = [
   { id: "accueil", labelKey: "studio_menuAccueilProjets", disponible: false },
   { id: "studio_creatif", labelKey: "studio_menuStudioCreatif", disponible: true },
-  { id: "design_collections", labelKey: "studio_menuDesignCollections", disponible: false },
+  { id: "design_collections", labelKey: "studio_menuDesignCollections", disponible: true },
   { id: "galerie_validation", labelKey: "studio_menuGalerieValidation", disponible: true },
   { id: "production_qualite", labelKey: "studio_menuProductionQualite", disponible: true },
   { id: "centre_affinity", labelKey: "studio_menuCentreAffinity", disponible: true },
@@ -98,6 +110,7 @@ export function StudioShell(props: {
         {menuActif === "production_qualite" && <ProductionQualite apiBase={props.apiBase} fetcher={props.fetcher} />}
         {menuActif === "export_parametres" && <ExportParametres apiBase={props.apiBase} fetcher={props.fetcher} />}
         {menuActif === "bibliotheque" && <Bibliotheque apiBase={props.apiBase} fetcher={props.fetcher} />}
+        {menuActif === "design_collections" && <DesignCollections apiBase={props.apiBase} fetcher={props.fetcher} />}
         {menuCourant.disponible === false && (
           <div className={styles.bientotDisponible}>
             <h2>{t(menuCourant.labelKey)}</h2>

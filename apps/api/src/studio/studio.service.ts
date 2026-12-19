@@ -9,6 +9,7 @@ import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
 import { ExporterConceptAvanceDto } from "./dto/export-avance.dto";
 import { MettreAJourParametresProjetDto } from "./dto/parametres-projet.dto";
+import { CreerDesignDto } from "./dto/design-collections.dto";
 import { trouverRecette, RECETTES_AFFINITY } from "./affinity-scripts";
 import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, calculerSousScoresAutomatiques, type CritereQualite } from "./qualite";
 import {
@@ -19,6 +20,7 @@ import {
   type ParametresPersonnalises,
 } from "./recettes";
 import { genererFichierExport, CONTENT_TYPE_PAR_FORMAT, EXTENSION_PAR_FORMAT } from "./export-avance";
+import { composerDesign, genererApercuDesign, GABARITS_DESIGN } from "./design-gabarits";
 
 /**
  * Studio Créatif IA ELEGANZ — premier incrément (19 déc. 2026, cahier des
@@ -780,6 +782,7 @@ export class StudioService {
       plafondJobsAffinityMensuel: projet.plafondJobsAffinityMensuel,
       formatExportDefaut: projet.formatExportDefaut,
       resolutionExportDefaut: projet.resolutionExportDefaut,
+      gabaritCollectionDefaut: projet.gabaritCollectionDefaut,
       volumeJobsAffinityCeMois,
     };
   }
@@ -804,6 +807,7 @@ export class StudioService {
         plafondJobsAffinityMensuel: dto.plafondJobsAffinityMensuel,
         formatExportDefaut: dto.formatExportDefaut,
         resolutionExportDefaut: dto.resolutionExportDefaut,
+        gabaritCollectionDefaut: dto.gabaritCollectionDefaut,
       },
     });
   }
@@ -946,6 +950,101 @@ export class StudioService {
         photoId: true,
         photo: { select: { id: true, originalUrl: true, projectId: true, project: { select: { nom: true } } } },
       },
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Design et collections (19 déc. 2026, §11 : "Cartes, cadres, affiches,
+  // albums, cohérence de collection, personnalisation."). Décision du
+  // propriétaire (AskUserQuestion) : "Moteur natif ELEGANZ" — ce service ne
+  // retouche rien, il COMPOSE une photo déjà exportée par un concept dans
+  // un gabarit du catalogue FERMÉ de design-gabarits.ts. Jamais une
+  // intégration Canva, jamais un éditeur libre (pas de positionnement
+  // arbitraire d'éléments, pas de polices importées) — honnêtement limité à
+  // ce que ce moteur sait réellement produire.
+  // ─────────────────────────────────────────────────────────────────────
+
+  listerGabaritsDesign() {
+    return GABARITS_DESIGN;
+  }
+
+  /**
+   * Compose un design à partir d'un concept déjà exporté. "Cohérence de
+   * collection" (§16 : "Une collection peut rester cohérente sans être
+   * uniforme") implémentée honnêtement comme une SUGGESTION, jamais un
+   * verrou : si le projet n'a pas encore de gabarit par défaut, le premier
+   * gabarit utilisé devient cette suggestion pour les prochaines créations
+   * (pré-remplissage côté interface uniquement — rien n'empêche de choisir
+   * un autre gabarit ensuite, pour cette photo ou une autre).
+   */
+  async creerDesign(userId: string, conceptId: string, dto: CreerDesignDto, shopId?: string) {
+    const concept = await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+    if (!concept.exportKey) {
+      throw new BadRequestException(
+        "Cette variante n'a pas encore de fichier d'export — réessayez une fois le traitement terminé.",
+      );
+    }
+
+    const bufferSource = await this.storage.telechargerObjet(concept.exportKey);
+    let compose: Awaited<ReturnType<typeof composerDesign>>;
+    try {
+      compose = await composerDesign(bufferSource, dto.gabarit, {
+        titre: dto.titre,
+        sousTitre: dto.sousTitre,
+        accentHex: dto.accentHex,
+      });
+    } catch (err) {
+      throw new BadRequestException(
+        err instanceof Error ? err.message : "Composition impossible pour ce gabarit.",
+      );
+    }
+
+    const apercu = await genererApercuDesign(compose.buffer);
+
+    const photo = concept.photo;
+    const nomBase = `${Date.now()}-${randomUUID().slice(0, 8)}`;
+    const prefixe = `studio/${photo.projectId}/photos/${photo.id}/${concept.code}/designs`;
+    const [televerseApercu, televerseExport] = await Promise.all([
+      this.storage.televerserBuffer(`${prefixe}/${nomBase}-apercu.jpg`, apercu, "image/jpeg"),
+      this.storage.televerserBuffer(`${prefixe}/${nomBase}-export.jpg`, compose.buffer, "image/jpeg"),
+    ]);
+
+    const creation = await this.prisma.studioDesignCreation.create({
+      data: {
+        conceptId: concept.id,
+        gabarit: dto.gabarit,
+        titre: dto.titre ?? null,
+        sousTitre: dto.sousTitre ?? null,
+        accentHex: dto.accentHex ?? null,
+        largeur: compose.largeur,
+        hauteur: compose.hauteur,
+        previewKey: televerseApercu.key,
+        previewUrl: televerseApercu.publicUrl,
+        exportKey: televerseExport.key,
+        exportUrl: televerseExport.publicUrl,
+        demandeParUserId: userId,
+      },
+    });
+
+    if (!photo.project.gabaritCollectionDefaut) {
+      await this.prisma.studioProject.update({
+        where: { id: photo.projectId },
+        data: { gabaritCollectionDefaut: dto.gabarit },
+      });
+    }
+
+    return creation;
+  }
+
+  async listerDesignsProjet(userId: string, projectId: string, shopId?: string) {
+    const projet = await this.prisma.studioProject.findUnique({ where: { id: projectId } });
+    if (!projet) throw new NotFoundException("Projet introuvable.");
+    this.verifierAcces(projet, userId, shopId);
+
+    return this.prisma.studioDesignCreation.findMany({
+      where: { concept: { photo: { projectId } } },
+      orderBy: { createdAt: "desc" },
+      include: { concept: { select: { code: true, nom: true, photoId: true } } },
     });
   }
 }
