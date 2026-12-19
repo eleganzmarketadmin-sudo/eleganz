@@ -15,6 +15,7 @@ import {
   analyserPhoto,
   recetteParametree,
   normaliserParametresConcept,
+  MODELES_RETOUCHE_CATALOGUE,
   type ParametresPersonnalises,
 } from "./recettes";
 import { genererFichierExport, CONTENT_TYPE_PAR_FORMAT, EXTENSION_PAR_FORMAT } from "./export-avance";
@@ -895,5 +896,56 @@ export class StudioService {
   async listerExportsConcept(userId: string, conceptId: string, shopId?: string) {
     await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
     return this.prisma.studioExport.findMany({ where: { conceptId }, orderBy: { createdAt: "desc" } });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Bibliothèque dédiée (19 déc. 2026, §11 : "Recettes, LUT, textures,
+  // polices, modèles, styles appréciés et licences."). Ce service n'expose
+  // QUE ce qui existe réellement :
+  //   - "recettes"/"modèles" : catalogue STATIQUE des 5 recettes que ce
+  //     moteur sait produire (voir recettes.ts::MODELES_RETOUCHE_CATALOGUE) ;
+  //   - "styles appréciés" : les variantes que l'utilisateur a RÉELLEMENT
+  //     marquées "sélectionnée" (StudioConcept.selectionnee, §11 — carte de
+  //     chaque photographie), toutes projets confondus.
+  // "LUT", "textures", "polices" et "licences" n'ont AUCUNE donnée réelle
+  // dans ce module — ils restent honnêtement "bientôt disponible" côté
+  // interface (ExportParametres/Bibliotheque.tsx), jamais simulés ici.
+  // ─────────────────────────────────────────────────────────────────────
+
+  listerModelesRetouche() {
+    return MODELES_RETOUCHE_CATALOGUE;
+  }
+
+  /**
+   * Même filtre d'accès que listerProjets/obtenirTableauProductionQualite :
+   * toute la boutique côté intégré, seulement les projets indépendants DE CE
+   * compte sinon. Les projets boutique marqués PRIVE (voir
+   * StudioProject.confidentialite) sont exclus ici aussi, sauf pour leur
+   * créateur — mêmes règles de visibilité que listerProjets, jamais une
+   * fuite de styles d'un projet privé via la Bibliothèque.
+   */
+  async listerStylesApprecies(userId: string, shopId?: string) {
+    const whereProjet = shopId
+      ? { shopId, OR: [{ confidentialite: "PARTAGE_EQUIPE" as const }, { userId }] }
+      : { userId, shopId: null };
+
+    return this.prisma.studioConcept.findMany({
+      where: { selectionnee: true, photo: { project: whereProjet } },
+      orderBy: { updatedAt: "desc" },
+      take: 100,
+      select: {
+        id: true,
+        code: true,
+        nom: true,
+        intention: true,
+        recette: true,
+        parametres: true,
+        previewUrl: true,
+        qualiteTotal: true,
+        qualiteVerdict: true,
+        photoId: true,
+        photo: { select: { id: true, originalUrl: true, projectId: true, project: { select: { nom: true } } } },
+      },
+    });
   }
 }

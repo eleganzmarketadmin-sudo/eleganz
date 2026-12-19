@@ -219,6 +219,19 @@ export class StudioController {
     return this.studioService.exporterToutesVariantesPhoto(user.id, photoId, dto);
   }
 
+  // Bibliothèque dédiée (§11) — voir studio.service.ts pour ce qui est
+  // réellement catalogué (recettes/modèles statiques, styles appréciés
+  // réels) et ce qui ne l'est pas encore (LUT/textures/polices/licences).
+  @Get("bibliotheque/modeles")
+  listerModelesRetouche() {
+    return this.studioService.listerModelesRetouche();
+  }
+
+  @Get("bibliotheque/styles-apprecies")
+  listerStylesApprecies(@CurrentUser() user: AuthenticatedUser) {
+    return this.studioService.listerStylesApprecies(user.id);
+  }
+
   /**
    * Les quatre routes suivantes sont appelées par l'agent-pont local
    * (bridge-agent/bridge.js), jamais par le navigateur : il s'authentifie
@@ -483,5 +496,19 @@ export class ShopStudioController {
     @Body() dto: ExporterConceptAvanceDto,
   ) {
     return this.studioService.exporterToutesVariantesPhoto(user.id, photoId, dto, shopId);
+  }
+
+  // Bibliothèque dédiée (§11) — le catalogue de modèles est identique quel
+  // que soit l'accès (données statiques, jamais scopées) ; les styles
+  // appréciés sont scopés à TOUTE la boutique (shopId filtre réellement,
+  // même règle que production-qualite).
+  @Get("bibliotheque/modeles")
+  listerModelesRetouche() {
+    return this.studioService.listerModelesRetouche();
+  }
+
+  @Get("bibliotheque/styles-apprecies")
+  listerStylesApprecies(@CurrentUser() user: AuthenticatedUser, @Param("shopId") shopId: string) {
+    return this.studioService.listerStylesApprecies(user.id, shopId);
   }
 }

@@ -1,0 +1,153 @@
+.entete {
+  margin-bottom: var(--espace-4);
+}
+
+.note {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  max-width: 70ch;
+}
+
+.erreur {
+  background: var(--color-flamme);
+  color: #fff;
+  padding: var(--espace-3);
+  margin-bottom: var(--espace-4);
+}
+
+.texteAttente {
+  color: var(--color-texte-muted);
+}
+
+.section {
+  border: 1px solid var(--color-border);
+  padding: var(--espace-4);
+  margin-bottom: var(--espace-4);
+}
+
+.section h3 {
+  margin-top: 0;
+}
+
+.listeModeles {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--espace-3);
+  margin: 0;
+  padding: 0;
+}
+
+.carteModele {
+  border: 1px solid var(--color-border);
+  padding: var(--espace-3);
+}
+
+.enteteModele {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  margin-bottom: var(--espace-1);
+}
+
+.codeModele {
+  font-weight: 700;
+  border: 1px solid var(--color-ink);
+  width: 1.75rem;
+  height: 1.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.nomModele {
+  font-weight: 600;
+  flex: 1 1 auto;
+}
+
+.typeModele {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-texte-muted);
+}
+
+.intentionModele {
+  font-size: 0.8125rem;
+  color: var(--color-texte-muted);
+  margin: 0;
+}
+
+.listeStyles {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+}
+
+.carteStyle {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  padding: var(--espace-2) var(--espace-3);
+  background: var(--color-surface-muted);
+}
+
+.vignetteStyle {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.detailStyle {
+  display: flex;
+  flex-direction: column;
+}
+
+.titreStyle {
+  font-weight: 600;
+  margin: 0;
+}
+
+.projetStyle {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+.scoreStyle {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  margin: 0;
+}
+
+.listeIndisponibles {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+}
+
+.ligneIndisponible {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--espace-2) var(--espace-3);
+  background: var(--color-surface-muted);
+  font-size: 0.875rem;
+}
+
+.badgeBientot {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  border: 1px solid var(--color-border);
+  padding: 0.125rem var(--espace-2);
+  color: var(--color-texte-muted);
+}

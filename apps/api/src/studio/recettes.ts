@@ -364,3 +364,62 @@ export function normaliserParametresConcept(recette: string, parametres: unknown
   // neutres plutôt qu'une approximation inventée.
   return clamperParametresPersonnalises({});
 }
+
+/**
+ * Catalogue des modèles de retouche (19 déc. 2026, §11 — menu dédié
+ * "Bibliothèque" : "Recettes... modèles..."). Données STATIQUES (jamais
+ * stockées en base, jamais modifiables depuis l'interface) décrivant les
+ * trois recettes fixes appliquées à chaque import (voir les fonctions
+ * recette* ci-dessus pour l'implémentation réelle) ainsi que les deux
+ * moteurs paramétrables. Jamais un "modèle" qui n'existe pas réellement :
+ * ces 5 entrées sont exactement les seules recettes que ce service sait
+ * produire.
+ */
+export interface ModeleRetoucheCatalogue {
+  recette: string;
+  nom: string;
+  intention: string;
+  type: "fixe" | "parametrable";
+  // Code A/B/C pour un modèle fixe appliqué automatiquement à l'import ;
+  // absent pour un moteur paramétrable (jamais appliqué seul, toujours
+  // déclenché depuis "régénérer"/"combiner" en Galerie/Validation).
+  code?: "A" | "B" | "C";
+}
+
+export const MODELES_RETOUCHE_CATALOGUE: ModeleRetoucheCatalogue[] = [
+  {
+    recette: "beaute_naturelle_v1",
+    nom: "Beauté Naturelle",
+    intention: "Lumière naturelle corrigée, teint préservé, contraste rééquilibré sur la mesure réelle de la photo.",
+    type: "fixe",
+    code: "A",
+  },
+  {
+    recette: "cinema_editorial_v1",
+    nom: "Cinéma Éditorial",
+    intention: "Ambiance dramatique à froid, contraste cinéma dosé sur la mesure réelle, jamais un simple assombrissement.",
+    type: "fixe",
+    code: "B",
+  },
+  {
+    recette: "noir_et_blanc_masterpiece_v1",
+    nom: "Noir & Blanc Masterpiece",
+    intention: "Monochrome contrasté, courbe calée sur l'histogramme réel de la photo, pas un filtre gris plaqué.",
+    type: "fixe",
+    code: "C",
+  },
+  {
+    recette: "regeneration_parametree_v1",
+    nom: "Régénération paramétrée",
+    intention:
+      "Moteur partagé (contraste/exposition/teinte/saturation/netteté/N&B) utilisé pour régénérer une variante avec des réglages personnalisés — voir Galerie/Validation.",
+    type: "parametrable",
+  },
+  {
+    recette: "combinaison_v1",
+    nom: "Combinaison",
+    intention:
+      "Mélange la lumière/contraste d'une variante et la teinte/saturation d'une autre, même photo source — jamais un montage de décor réel.",
+    type: "parametrable",
+  },
+];
