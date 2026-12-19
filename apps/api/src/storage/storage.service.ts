@@ -1,6 +1,6 @@
 import { Injectable, InternalServerErrorException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "crypto";
 
@@ -77,7 +77,7 @@ export class StorageService {
    * l'appelant et doit déjà être sûr (jamais construit depuis une entrée
    * utilisateur non validée) — ex. `experts/<userId>/documents`.
    */
-  async creerUrlUpload(prefix: string, contentType: string): Promise<{ uploadUrl: string; publicUrl: string }> {
+  async creerUrlUpload(prefix: string, contentType: string): Promise<{ uploadUrl: string; publicUrl: string; key: string }> {
     if (!this.client || !this.bucket || !this.publicBaseUrl) {
       throw new InternalServerErrorException(
         "Le stockage de fichiers n'est pas encore configuré sur ce serveur (variables R2_* manquantes).",
@@ -95,7 +95,58 @@ export class StorageService {
 
     const publicUrl = `${this.publicBaseUrl.replace(/\/$/, "")}/${key}`;
 
-    return { uploadUrl, publicUrl };
+    // `key` ajouté le 19 déc. 2026 (Studio Créatif IA) — les appelants
+    // existants (Experts…) déstructurent déjà cet objet et ignorent
+    // simplement ce champ en plus ; seul le Studio en a besoin pour relire
+    // l'original côté serveur via `telechargerObjet` (le traitement d'image
+    // ne doit jamais dépendre d'un aller-retour HTTP public).
+    return { uploadUrl, publicUrl, key };
+  }
+
+  /**
+   * Lit un objet déjà stocké sur R2 (Studio Créatif IA, 19 déc. 2026) — tout
+   * le pipeline de traitement (diagnostic, génération des 3 concepts) tourne
+   * côté serveur sur l'original : on ne fait jamais confiance à un buffer
+   * envoyé par le client pour la version "officielle" analysée/retouchée.
+   * Utilise la clé R2 directement (jamais l'URL publique re-téléchargée en
+   * HTTP), pour fonctionner même si `publicUrl`/CDN est temporairement
+   * indisponible et pour rester insensible à la configuration DNS.
+   */
+  async telechargerObjet(key: string): Promise<Buffer> {
+    if (!this.client || !this.bucket) {
+      throw new InternalServerErrorException(
+        "Le stockage de fichiers n'est pas encore configuré sur ce serveur (variables R2_* manquantes).",
+      );
+    }
+    const reponse = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
+    const morceaux: Buffer[] = [];
+    // @ts-expect-error — Body est un Readable Node en environnement serveur
+    // (pas un stream web), voir doc @aws-sdk/client-s3.
+    for await (const morceau of reponse.Body) {
+      morceaux.push(Buffer.isBuffer(morceau) ? morceau : Buffer.from(morceau));
+    }
+    return Buffer.concat(morceaux);
+  }
+
+  /**
+   * Dépose directement un fichier généré côté serveur (recettes de retouche
+   * du Studio Créatif IA : aperçus et exports — voir studio.service.ts).
+   * Contrairement à `creerUrlUpload`/`creerUrlUploadImage` ci-dessus
+   * (upload DIRECT depuis le navigateur, fichier fourni par l'utilisateur),
+   * ici c'est le serveur lui-même qui écrit un fichier qu'il vient de
+   * produire : pas besoin d'URL signée, nos propres identifiants suffisent.
+   */
+  async televerserBuffer(key: string, buffer: Buffer, contentType: string): Promise<{ key: string; publicUrl: string }> {
+    if (!this.client || !this.bucket || !this.publicBaseUrl) {
+      throw new InternalServerErrorException(
+        "Le stockage de fichiers n'est pas encore configuré sur ce serveur (variables R2_* manquantes).",
+      );
+    }
+    await this.client.send(
+      new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: buffer, ContentType: contentType }),
+    );
+    const publicUrl = `${this.publicBaseUrl.replace(/\/$/, "")}/${key}`;
+    return { key, publicUrl };
   }
 
   /**

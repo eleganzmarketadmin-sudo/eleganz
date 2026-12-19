@@ -1,0 +1,7 @@
+.page {
+  max-width: 1200px;
+}
+
+.titre {
+  margin-bottom: var(--espace-5);
+}

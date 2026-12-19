@@ -41,6 +41,7 @@ import { InstitutionsModule } from "./institutions/institutions.module";
 import { AdminInstitutionsModule } from "./admin-institutions/admin-institutions.module";
 import { AdminAuditModule } from "./admin-audit/admin-audit.module";
 import { PartnersModule } from "./partners/partners.module";
+import { StudioModule } from "./studio/studio.module";
 
 @Module({
   imports: [
@@ -93,6 +94,7 @@ import { PartnersModule } from "./partners/partners.module";
     InstitutionsModule,
     AdminInstitutionsModule,
     PartnersModule,
+    StudioModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

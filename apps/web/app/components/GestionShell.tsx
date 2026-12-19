@@ -88,6 +88,12 @@ export function GestionShell({ children }: { children: React.ReactNode }) {
     { href: "/caisse", label: t("nav_caisse"), menu: "CAISSE" },
     { href: "/tableau-de-bord", label: t("nav_tableauDeBord"), menu: "TABLEAU_DE_BORD" },
     { href: "/catalogue", label: t("nav_catalogue"), menu: "CATALOGUE" },
+    // Studio Créatif IA (19 déc. 2026, cahier des charges transmis par le
+    // propriétaire) — placé juste après Catalogue : son premier usage dans
+    // ce panneau est de préparer des photos de produits. Accès indépendant
+    // équivalent dans le volet "passerelle entre modules" (voir ModulesMenu.tsx)
+    // pour les comptes sans boutique (studio photo pro autonome).
+    { href: "/studio-gestion", label: t("nav_studioCreatif"), menu: "STUDIO_CREATIF" },
     { groupeLabel: t("nav_boost"), liens: GROUPE_BOOST },
     { href: "/commandes", label: t("nav_commandes"), menu: "COMMANDES" },
     { groupeLabel: t("nav_finance"), liens: GROUPE_FINANCE },

@@ -96,6 +96,22 @@ export function ModulesMenu() {
             </Link>
           </div>
 
+          {/* Studio Créatif IA (19 déc. 2026, cahier des charges transmis par
+              le propriétaire : "ce module est d'une part indépendant comme
+              studio photo pro") — seule carte de ce volet qui ne mène PAS à
+              un portail de connexion séparé : /studio est ouvert à tout
+              compte déjà connecté, quel que soit son espace (studio.module.ts
+              côté API n'exige qu'un jeton valide, jamais une appartenance
+              boutique). Même carte visible pour un visiteur non connecté —
+              AuthGuard de la page /studio le renverra alors vers la
+              connexion générale, comme toute autre page protégée. */}
+          <div className={`${styles.carteModule} ${styles.studio}`}>
+            <p className={styles.question}>{t("accueil_questionStudio")}</p>
+            <Link href="/studio" className={styles.lienModule} onClick={fermer}>
+              {t("accueil_ouvrirStudio")}
+            </Link>
+          </div>
+
           <div className={`${styles.carteModule} ${styles.comptable}`}>
             <p className={styles.question}>{t("accueil_questionComptable")}</p>
             <Link href="/comptable" className={styles.lienModule} onClick={fermer}>

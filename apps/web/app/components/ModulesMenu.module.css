@@ -161,6 +161,12 @@
   border-left-color: var(--color-bourgogne-texte);
 }
 
+/* Studio Créatif IA (19 déc. 2026) — violet, inédit dans ce volet (voir le
+   commentaire sur --color-violet dans globals.css). */
+.studio {
+  border-left-color: var(--color-violet-texte);
+}
+
 .question {
   font-size: 0.9375rem;
   line-height: 1.4;

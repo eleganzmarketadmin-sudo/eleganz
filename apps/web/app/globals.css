@@ -30,6 +30,12 @@
      vert, or, orange-flamme, gris-neutre institution). */
   --color-bourgogne: #7a2246;
   --color-bourgogne-texte: var(--color-bourgogne);
+  /* 19 déc. 2026 (Studio Créatif IA) — teinte dédiée, écartée à dessein de
+     --color-module-accent-texte (#5b3e86, une variante d'accent de thème
+     PERSONNEL choisi par l'utilisateur, pas une couleur de module) : même
+     famille violette, valeur distincte pour ne jamais se confondre. */
+  --color-violet: #6a3fa0;
+  --color-violet-texte: var(--color-violet);
 
   /* Variante claire du cobalt, jamais retournée par le thème (comme
      --color-encre-fixe ci-dessus) : le cobalt brut (#17408a) est trop sombre
@@ -187,6 +193,7 @@
   --color-magenta-texte: #cb7fa7;
   --color-vert-paiement-texte: #79a084;
   --color-bourgogne-texte: #e08fb5;
+  --color-violet-texte: #b29ce0;
 
   /* --graphique-ca reste identique aux deux modes (déjà validé dans les
      deux bandes de luminosité) ; --graphique-marge doit en revanche
@@ -217,6 +224,7 @@
     --color-magenta-texte: #cb7fa7;
     --color-vert-paiement-texte: #79a084;
     --color-bourgogne-texte: #e08fb5;
+    --color-violet-texte: #b29ce0;
     --graphique-marge: #9c7622;
     --color-grain: rgba(255, 255, 255, 0.07);
 

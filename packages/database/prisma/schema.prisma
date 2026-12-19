@@ -425,6 +425,14 @@ enum MenuGestion {
   // (donnée de performance commerciale globale) — le propriétaire/gérant
   // peut toujours l'ouvrir à un rôle précis via l'override par membre.
   STATISTIQUES
+  // Studio Créatif IA (19 déc. 2026, cahier des charges transmis par le
+  // propriétaire) — même principe que BOOST/STATISTIQUES ci-dessus : pas
+  // ajouté aux listes de rôle par défaut de CASHIER/STOCK_KEEPER/
+  // SALES_LEAD/ACCOUNTANT dans menuGestionParDefaut() (shops.service.ts),
+  // accordé par défaut à OWNER/MANAGER uniquement via
+  // TOUS_LES_ECRANS_GESTION (production de visuels = décision éditoriale
+  // de la boutique), ouvrable à un rôle précis via l'override par membre.
+  STUDIO_CREATIF
 }
 
 // Écrans du menu Centre de pilotage, un par entrée de AdminShell.LIENS (16
@@ -572,6 +580,12 @@ model User {
   institutionProfile          Institution?
   shopInstitutionAccessGranted ShopInstitutionAccess[] @relation("ShopInstitutionAccessGrantedBy")
   loanDecisionsMade           LoanDecision[]          @relation("LoanDecisionDecidedBy")
+
+  // Studio Créatif IA (19 déc. 2026) — tout compte ELEGANZ, quel que soit
+  // son rôle, peut ouvrir des projets du studio photo (accès indépendant,
+  // voir ModulesMenu.tsx) ; voir StudioProject ci-dessous pour l'usage
+  // intégré boutique (shopId renseigné).
+  studioProjects StudioProject[]
   // Équipe institution (16 nov. 2026) — voir le commentaire sur
   // InstitutionStaff. Relation 1-1 optionnelle : un compte ELEGANZ
   // n'appartient qu'à une seule institution au plus.
@@ -922,6 +936,11 @@ model Shop {
   // chaque facture de boost jusqu'à épuisement (BoostService.acheter) —
   // jamais un solde qu'on recharge, jamais un moyen de paiement.
   boostCreditLancementRestantUSD Decimal @default(0) @db.Decimal(10, 2)
+
+  // Studio Créatif IA (19 déc. 2026) — projets ouverts depuis le panneau
+  // Gestion de CETTE boutique (préparation de photos de catalogue) ; voir
+  // le commentaire sur StudioProject plus bas pour l'accès indépendant.
+  studioProjects StudioProject[]
 }
 
 model ShopStaff {
@@ -4523,4 +4542,116 @@ model GuideArticle {
   updatedAt          DateTime @updatedAt
 
   @@index([categorie])
+}
+
+// ───────────────────────────────────────────────────────────────────────
+// Studio Créatif IA ELEGANZ (19 déc. 2026 — cahier des charges transmis par
+// le propriétaire : "ELEGANZ Creative Studio AI", PDF joint). Premier
+// incrément livré (étape 2 de la feuille de route du cahier des charges,
+// §15 : "chaîne verticale complète") : import d'une photo, diagnostic réel
+// mesuré (pas simulé), trois propositions créatives RÉELLEMENT distinctes
+// par retouche déterministe locale (voir studio.service.ts — pas encore de
+// moteur génératif IA, ni d'automatisation Affinity : ce sera l'objet
+// d'incréments suivants, §15 étapes 3-4 du cahier des charges), comparaison
+// et export. Les originaux ne sont jamais modifiés ni écrasés (§7.A/§14 du
+// cahier des charges) : chaque variante est un fichier distinct sur R2
+// (StorageService), traçable jusqu'à la recette exacte qui l'a produite.
+//
+// Outil à double accès (voir GestionShell.tsx et ModulesMenu.tsx) :
+//   - indépendant (shopId = null) : "studio photo pro" ouvert à tout compte
+//     ELEGANZ authentifié, quel que soit son rôle/espace (StudioController
+//     ne vérifie que JwtAuthGuard, jamais une appartenance boutique) ;
+//   - intégré boutique (shopId renseigné) : ouvert depuis le panneau
+//     Gestion pour préparer des photos de catalogue, gated par
+//     MenuGestion.STUDIO_CREATIF comme tout autre écran Gestion.
+// ───────────────────────────────────────────────────────────────────────
+
+enum StudioPhotoStatut {
+  IMPORTEE
+  ANALYSEE
+  EN_PRODUCTION
+  PRETE
+  ECHEC
+}
+
+enum StudioConceptCode {
+  A
+  B
+  C
+}
+
+model StudioProject {
+  id     String @id @default(uuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+  // Renseigné uniquement si le projet a été créé depuis le panneau Gestion
+  // d'une boutique (voir plus haut) — jamais déductible ni modifiable après
+  // la création.
+  shopId String?
+  shop   Shop?   @relation(fields: [shopId], references: [id])
+
+  nom       String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  photos StudioPhoto[]
+
+  @@index([userId])
+  @@index([shopId])
+}
+
+model StudioPhoto {
+  id        String        @id @default(uuid())
+  projectId String
+  project   StudioProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  // Copie protégée de l'original — jamais retouchée, jamais écrasée (§7.A
+  // et §14 du cahier des charges : "toujours garder l'original").
+  originalKey      String
+  originalUrl      String
+  largeurOriginale Int
+  hauteurOriginale Int
+  formatOriginal   String
+  poidsOctets      Int
+
+  statut StudioPhotoStatut @default(IMPORTEE)
+  // Résultat MESURÉ (pas estimé) de l'analyse : dimensions, netteté,
+  // exposition, contraste, dominante colorimétrique, orientation EXIF — voir
+  // studio.service.ts::analyserPhoto(). Sert de base au choix des 3
+  // concepts : jamais une donnée décorative affichée sans conséquence.
+  diagnostic Json?
+  erreur     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  concepts StudioConcept[]
+
+  @@index([projectId])
+}
+
+model StudioConcept {
+  id      String            @id @default(uuid())
+  photoId String
+  photo   StudioPhoto       @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  code    StudioConceptCode
+
+  nom       String
+  intention String
+  // Identifiant de la recette de retouche déterministe appliquée (voir
+  // studio.service.ts::RECETTES) — traçabilité : on sait toujours
+  // EXACTEMENT quelle transformation a produit ce fichier, jamais un score
+  // décoratif sans preuve.
+  recette    String
+  parametres Json
+
+  previewUrl String?
+  previewKey String?
+  exportUrl  String?
+  exportKey  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([photoId, code])
 }
