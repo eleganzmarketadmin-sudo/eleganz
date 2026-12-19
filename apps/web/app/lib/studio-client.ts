@@ -86,6 +86,7 @@ async function requeteStudio<T>(
 export const studioApi = {
   get: <T>(path: string) => requeteStudio<T>(path, { method: "GET" }),
   post: <T>(path: string, body?: unknown) => requeteStudio<T>(path, { method: "POST", body }),
+  patch: <T>(path: string, body?: unknown) => requeteStudio<T>(path, { method: "PATCH", body }),
 };
 
 /**

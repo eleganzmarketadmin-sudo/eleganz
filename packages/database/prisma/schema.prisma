@@ -595,6 +595,9 @@ model User {
   // d'un concept (voir StudioConcept.qualite* ci-dessous) ; distinct du
   // propriétaire du projet pour la même raison que affinityBridgeJobs.
   studioConceptsQualiteValidee StudioConcept[] @relation("StudioConceptQualiteValidateur")
+  // Export avancé (19 déc. 2026, §11) — qui a explicitement demandé chaque
+  // export formaté/dimensionné, voir StudioExport ci-dessous.
+  studioExports StudioExport[]
   // Équipe institution (16 nov. 2026) — voir le commentaire sur
   // InstitutionStaff. Relation 1-1 optionnelle : un compte ELEGANZ
   // n'appartient qu'à une seule institution au plus.
@@ -4593,6 +4596,19 @@ enum StudioConceptCode {
   EXTRA
 }
 
+// "Confidentialité" (19 déc. 2026, §11 : "Export / Paramètres" —
+// "confidentialité"). Ne s'applique qu'aux projets intégrés boutique
+// (shopId renseigné) : un projet indépendant n'est de toute façon visible
+// que par son créateur (voir StudioService.verifierAcces). PARTAGE_EQUIPE
+// (valeur par défaut,= comportement historique avant ce champ) laisse tout
+// le personnel de la boutique voir le projet ; PRIVE le restreint à son
+// créateur SEUL, même au sein de la même boutique — appliqué réellement
+// dans StudioService.listerProjets, jamais un simple indicateur décoratif.
+enum StudioConfidentialite {
+  PARTAGE_EQUIPE
+  PRIVE
+}
+
 model StudioProject {
   id     String @id @default(uuid())
   userId String
@@ -4606,6 +4622,25 @@ model StudioProject {
   nom       String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Paramètres réels du projet (19 déc. 2026, §11 : menu "Export /
+  // Paramètres" — "confidentialité, ressources... et plafonds"). Chacun de
+  // ces champs a un effet opérationnel vérifiable — jamais un réglage
+  // affiché sans conséquence (voir studio.service.ts::obtenirParametresProjet
+  // / mettreAJourParametresProjet) :
+  //   - confidentialite : filtre réellement listerProjets (ci-dessus) ;
+  //   - plafondJobsAffinityMensuel : borne réellement creerJobAffinity
+  //     (compte les jobs du mois civil courant pour CE projet, refuse la
+  //     création au-delà du plafond) — seul levier de "contrôle des coûts"
+  //     honnête disponible tant qu'aucun coût monétaire n'est mesuré (voir
+  //     COST_MODEL.md) ; null = aucun plafond ;
+  //   - formatExportDefaut / resolutionExportDefaut : pré-remplissent
+  //     seulement le formulaire d'export avancé (exporterConceptAvance),
+  //     jamais appliqués en silence sans que l'utilisateur ne les voie.
+  confidentialite            StudioConfidentialite @default(PARTAGE_EQUIPE)
+  plafondJobsAffinityMensuel Int?
+  formatExportDefaut         String?
+  resolutionExportDefaut     String?
 
   photos StudioPhoto[]
 
@@ -4713,6 +4748,8 @@ model StudioConcept {
   // (previewUrl/exportUrl/qualite*...) restent TOUJOURS l'état courant, les
   // révisions ne sont que l'historique.
   revisions StudioConceptRevision[]
+  // Export avancé (19 déc. 2026, §11) — voir StudioExport ci-dessous.
+  exports   StudioExport[]
 
   // Retiré le 19 déc. 2026 : @@unique([photoId, code]) limitait chaque photo
   // à exactement une A, une B, une C et RIEN d'autre — incompatible avec les
@@ -4756,6 +4793,50 @@ model StudioConceptRevision {
   createdAt DateTime @default(now())
 
   @@unique([conceptId, numero])
+}
+
+// Export avancé (19 déc. 2026, §11 — menu "Export / Paramètres" :
+// "formats, destinations, profils" — et §12, entité indicative "Export :
+// id, revision_id, format, dimensions, profil, chemin, checksum,
+// validation."). Distinct du export.jpg fixe créé automatiquement à
+// chaque concept (StudioConcept.exportUrl, toujours le même format/taille)
+// : une ligne par export EXPLICITEMENT demandé dans un format/résolution
+// choisis — trace vérifiable (checksum SHA-256 réellement calculé sur le
+// fichier produit, jamais une valeur décorative) de qui a exporté quoi,
+// quand, dans quel format — voir studio.service.ts::exporterConceptAvance.
+model StudioExport {
+  id        String        @id @default(uuid())
+  conceptId String
+  concept   StudioConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  // "jpeg" | "png" | "webp" | "tiff" | "pdf" — liste fermée, voir
+  // studio.service.ts::FORMATS_EXPORT_AUTORISES.
+  format String
+  // "ecran" | "impression_a4" | "impression_a3" | "originale" — demandée ;
+  // largeur/hauteur ci-dessous sont les dimensions RÉELLEMENT produites
+  // (toujours <= dimensions de l'original : §13 du cahier des charges,
+  // "ne pas inventer des détails" — jamais d'agrandissement artificiel).
+  resolutionDemandee String
+  largeur            Int
+  hauteur            Int
+  // "sRGB" pour l'instant — seul profil réellement appliqué par ce moteur
+  // (sharp .toColorspace("srgb")) ; jamais un profil ICC spécifique non
+  // vérifié (voir le commentaire dans studio.service.ts).
+  profilCouleur String
+
+  cheminStockage String
+  url            String
+  // SHA-256 du fichier produit, calculé après écriture — permet de
+  // vérifier que le fichier téléchargé correspond bien à cet export précis
+  // (§12 : "checksum").
+  checksum String
+
+  demandeParUserId String
+  demandePar       User   @relation(fields: [demandeParUserId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([conceptId])
 }
 
 enum StudioQualiteVerdict {

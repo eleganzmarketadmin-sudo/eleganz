@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { IsIn, IsString } from "class-validator";
 import { StaffRole } from "@eleganz/database";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -13,6 +13,8 @@ import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto, EchecAffinityJobDto, RecupererResultatAffinityJobDto } from "./dto/create-affinity-job.dto";
 import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
+import { ExporterConceptAvanceDto } from "./dto/export-avance.dto";
+import { MettreAJourParametresProjetDto } from "./dto/parametres-projet.dto";
 
 const TYPES_RESULTAT_AUTORISES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -174,6 +176,47 @@ export class StudioController {
   @Get("production-qualite")
   obtenirTableauProductionQualite(@CurrentUser() user: AuthenticatedUser) {
     return this.studioService.obtenirTableauProductionQualite(user.id);
+  }
+
+  // Export / Paramètres dédié (§11) — voir studio.service.ts pour l'effet
+  // réel de chaque réglage et export-avance.ts pour le moteur de
+  // ré-encodage.
+  @Get("projects/:projectId/parametres")
+  obtenirParametresProjet(@CurrentUser() user: AuthenticatedUser, @Param("projectId") projectId: string) {
+    return this.studioService.obtenirParametresProjet(user.id, projectId);
+  }
+
+  @Patch("projects/:projectId/parametres")
+  mettreAJourParametresProjet(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("projectId") projectId: string,
+    @Body() dto: MettreAJourParametresProjetDto,
+  ) {
+    return this.studioService.mettreAJourParametresProjet(user.id, projectId, dto);
+  }
+
+  @Get("concepts/:conceptId/exports")
+  listerExportsConcept(@CurrentUser() user: AuthenticatedUser, @Param("conceptId") conceptId: string) {
+    return this.studioService.listerExportsConcept(user.id, conceptId);
+  }
+
+  @Post("concepts/:conceptId/exports")
+  exporterConceptAvance(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: ExporterConceptAvanceDto,
+  ) {
+    return this.studioService.exporterConceptAvance(user.id, conceptId, dto);
+  }
+
+  // "exporter les trois" (§11, carte de chaque photographie).
+  @Post("photos/:photoId/exporter-tout")
+  exporterToutesVariantesPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("photoId") photoId: string,
+    @Body() dto: ExporterConceptAvanceDto,
+  ) {
+    return this.studioService.exporterToutesVariantesPhoto(user.id, photoId, dto);
   }
 
   /**
@@ -389,5 +432,56 @@ export class ShopStudioController {
   @Get("production-qualite")
   obtenirTableauProductionQualite(@CurrentUser() user: AuthenticatedUser, @Param("shopId") shopId: string) {
     return this.studioService.obtenirTableauProductionQualite(user.id, shopId);
+  }
+
+  // Export / Paramètres dédié (§11) — mêmes méthodes que l'accès
+  // indépendant, shopId appliqué pour les vérifications d'accès (voir
+  // studio.service.ts::verifierAcces).
+  @Get("projects/:projectId/parametres")
+  obtenirParametresProjet(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("projectId") projectId: string,
+  ) {
+    return this.studioService.obtenirParametresProjet(user.id, projectId, shopId);
+  }
+
+  @Patch("projects/:projectId/parametres")
+  mettreAJourParametresProjet(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("projectId") projectId: string,
+    @Body() dto: MettreAJourParametresProjetDto,
+  ) {
+    return this.studioService.mettreAJourParametresProjet(user.id, projectId, dto, shopId);
+  }
+
+  @Get("concepts/:conceptId/exports")
+  listerExportsConcept(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+  ) {
+    return this.studioService.listerExportsConcept(user.id, conceptId, shopId);
+  }
+
+  @Post("concepts/:conceptId/exports")
+  exporterConceptAvance(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: ExporterConceptAvanceDto,
+  ) {
+    return this.studioService.exporterConceptAvance(user.id, conceptId, dto, shopId);
+  }
+
+  @Post("photos/:photoId/exporter-tout")
+  exporterToutesVariantesPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+    @Body() dto: ExporterConceptAvanceDto,
+  ) {
+    return this.studioService.exporterToutesVariantesPhoto(user.id, photoId, dto, shopId);
   }
 }

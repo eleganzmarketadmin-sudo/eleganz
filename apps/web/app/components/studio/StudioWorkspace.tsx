@@ -126,6 +126,10 @@ export interface ProjetDetail extends ProjetResume {
 export interface Fetcher {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
+  // Export / Paramètres (§11) — mise à jour des réglages d'un projet
+  // (voir ExportParametres.tsx). Les deux clients concrets (studio-client.ts
+  // pour l'accès indépendant, api.ts pour l'accès boutique) l'exposent déjà.
+  patch<T>(path: string, body?: unknown): Promise<T>;
 }
 
 export function StudioWorkspace({

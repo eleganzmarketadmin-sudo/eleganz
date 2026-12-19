@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { randomUUID } from "crypto";
+import { randomUUID, createHash } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
 import { CreateStudioProjectDto } from "./dto/create-project.dto";
@@ -7,6 +7,8 @@ import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto } from "./dto/create-affinity-job.dto";
 import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
+import { ExporterConceptAvanceDto } from "./dto/export-avance.dto";
+import { MettreAJourParametresProjetDto } from "./dto/parametres-projet.dto";
 import { trouverRecette, RECETTES_AFFINITY } from "./affinity-scripts";
 import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, calculerSousScoresAutomatiques, type CritereQualite } from "./qualite";
 import {
@@ -15,6 +17,7 @@ import {
   normaliserParametresConcept,
   type ParametresPersonnalises,
 } from "./recettes";
+import { genererFichierExport, CONTENT_TYPE_PAR_FORMAT, EXTENSION_PAR_FORMAT } from "./export-avance";
 
 /**
  * Studio Créatif IA ELEGANZ — premier incrément (19 déc. 2026, cahier des
@@ -51,9 +54,19 @@ export class StudioService {
     });
   }
 
+  /**
+   * Côté boutique, un projet marqué PRIVE (voir StudioProject.confidentialite,
+   * §11 — "Export / Paramètres" — "confidentialité") n'est listé qu'à son
+   * créateur, même si tout le personnel de la boutique a accès au module —
+   * c'est l'effet réel de ce réglage, pas un simple indicateur affiché sans
+   * conséquence. PARTAGE_EQUIPE (valeur par défaut) garde le comportement
+   * historique : visible par toute la boutique.
+   */
   async listerProjets(userId: string, shopId?: string) {
     return this.prisma.studioProject.findMany({
-      where: shopId ? { shopId } : { userId, shopId: null },
+      where: shopId
+        ? { shopId, OR: [{ confidentialite: "PARTAGE_EQUIPE" }, { userId }] }
+        : { userId, shopId: null },
       orderBy: { createdAt: "desc" },
       include: { _count: { select: { photos: true } } },
     });
@@ -264,6 +277,26 @@ export class StudioService {
       if (!valide) {
         throw new BadRequestException(
           'Format invalide pour "zoneSelectionnee" — attendu "x,y,largeur,hauteur", quatre nombres entre 0 et 1.',
+        );
+      }
+    }
+
+    // Plafond mensuel (§11, "Export / Paramètres" — "plafonds") : seul
+    // levier de contrôle des coûts honnête disponible tant qu'aucun coût
+    // monétaire n'est mesuré (voir COST_MODEL.md) — on borne le VOLUME réel
+    // de travaux Affinity du projet, jamais un montant inventé. Compté sur
+    // le mois civil courant, à l'échelle du PROJET entier (toutes photos),
+    // jamais seulement cette photo.
+    if (photo.project.plafondJobsAffinityMensuel !== null) {
+      const debutMoisCourant = new Date();
+      debutMoisCourant.setDate(1);
+      debutMoisCourant.setHours(0, 0, 0, 0);
+      const nbJobsCeMois = await this.prisma.affinityBridgeJob.count({
+        where: { photo: { projectId: photo.projectId }, createdAt: { gte: debutMoisCourant } },
+      });
+      if (nbJobsCeMois >= photo.project.plafondJobsAffinityMensuel) {
+        throw new BadRequestException(
+          `Plafond mensuel de ${photo.project.plafondJobsAffinityMensuel} travaux Affinity atteint pour ce projet ce mois-ci. Modifiez le plafond dans Export / Paramètres pour continuer.`,
         );
       }
     }
@@ -715,5 +748,152 @@ export class StudioService {
         qualiteVerdict: verdict,
       },
     });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Export / Paramètres dédié (19 déc. 2026, §11 : "Formats, destinations,
+  // profils, confidentialité, ressources, intégrations et plafonds.") —
+  // voir export-avance.ts pour le moteur de ré-encodage et le commentaire
+  // au-dessus de StudioProject/StudioExport dans schema.prisma pour l'effet
+  // réel de chaque réglage. "Destinations" et "intégrations" (connecteurs
+  // externes) ne sont PAS construites ici : aucune intégration (Drive,
+  // email...) n'existe dans ce module, le lien de téléchargement direct
+  // reste la seule destination réelle — honnêtement affiché comme tel côté
+  // interface, jamais présenté comme un envoi vers un service tiers.
+  // ─────────────────────────────────────────────────────────────────────
+
+  async obtenirParametresProjet(userId: string, projectId: string, shopId?: string) {
+    const projet = await this.prisma.studioProject.findUnique({ where: { id: projectId } });
+    if (!projet) throw new NotFoundException("Projet introuvable.");
+    this.verifierAcces(projet, userId, shopId);
+
+    const debutMoisCourant = new Date();
+    debutMoisCourant.setDate(1);
+    debutMoisCourant.setHours(0, 0, 0, 0);
+    const volumeJobsAffinityCeMois = await this.prisma.affinityBridgeJob.count({
+      where: { photo: { projectId }, createdAt: { gte: debutMoisCourant } },
+    });
+
+    return {
+      confidentialite: projet.confidentialite,
+      plafondJobsAffinityMensuel: projet.plafondJobsAffinityMensuel,
+      formatExportDefaut: projet.formatExportDefaut,
+      resolutionExportDefaut: projet.resolutionExportDefaut,
+      volumeJobsAffinityCeMois,
+    };
+  }
+
+  async mettreAJourParametresProjet(
+    userId: string,
+    projectId: string,
+    dto: MettreAJourParametresProjetDto,
+    shopId?: string,
+  ) {
+    const projet = await this.prisma.studioProject.findUnique({ where: { id: projectId } });
+    if (!projet) throw new NotFoundException("Projet introuvable.");
+    this.verifierAcces(projet, userId, shopId);
+
+    // Undefined = champ omis, garde la valeur actuelle (comportement natif
+    // de Prisma `update`) ; null = remet explicitement à vide (plafond
+    // retiré, format/résolution par défaut effacés) — jamais confondu.
+    return this.prisma.studioProject.update({
+      where: { id: projectId },
+      data: {
+        confidentialite: dto.confidentialite,
+        plafondJobsAffinityMensuel: dto.plafondJobsAffinityMensuel,
+        formatExportDefaut: dto.formatExportDefaut,
+        resolutionExportDefaut: dto.resolutionExportDefaut,
+      },
+    });
+  }
+
+  /**
+   * Génère le fichier (format/résolution demandés), l'envoie dans le
+   * stockage sous un chemin dédié "exports/" (jamais le chemin canonique
+   * `export.jpg` du concept — non-destructif, comme l'historique de
+   * versions) et enregistre la trace StudioExport (checksum réel inclus).
+   */
+  private async genererEtEnregistrerExport(
+    concept: { id: string; code: string; exportKey: string | null },
+    photo: { id: string; projectId: string; largeurOriginale: number; hauteurOriginale: number },
+    dto: ExporterConceptAvanceDto,
+    userId: string,
+  ) {
+    if (!concept.exportKey) {
+      throw new BadRequestException(
+        "Cette variante n'a pas encore de fichier d'export — réessayez une fois le traitement terminé.",
+      );
+    }
+
+    const bufferSource = await this.storage.telechargerObjet(concept.exportKey);
+    let fichier: Awaited<ReturnType<typeof genererFichierExport>>;
+    try {
+      fichier = await genererFichierExport({
+        bufferSource,
+        format: dto.format,
+        resolution: dto.resolution,
+        largeurOriginale: photo.largeurOriginale,
+        hauteurOriginale: photo.hauteurOriginale,
+      });
+    } catch (err) {
+      throw new BadRequestException(
+        err instanceof Error ? err.message : "Export impossible pour ce format/cette résolution.",
+      );
+    }
+
+    const checksum = createHash("sha256").update(fichier.buffer).digest("hex");
+    const nomFichier = `export-${dto.resolution}-${Date.now()}-${randomUUID().slice(0, 8)}.${EXTENSION_PAR_FORMAT[dto.format]}`;
+    const chemin = `studio/${photo.projectId}/photos/${photo.id}/${concept.code}/exports/${nomFichier}`;
+    const televerse = await this.storage.televerserBuffer(chemin, fichier.buffer, CONTENT_TYPE_PAR_FORMAT[dto.format]);
+
+    return this.prisma.studioExport.create({
+      data: {
+        conceptId: concept.id,
+        format: dto.format,
+        resolutionDemandee: dto.resolution,
+        largeur: fichier.largeur,
+        hauteur: fichier.hauteur,
+        profilCouleur: fichier.profilCouleur,
+        cheminStockage: televerse.key,
+        url: televerse.publicUrl,
+        checksum,
+        demandeParUserId: userId,
+      },
+    });
+  }
+
+  async exporterConceptAvance(userId: string, conceptId: string, dto: ExporterConceptAvanceDto, shopId?: string) {
+    const concept = await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+    return this.genererEtEnregistrerExport(concept, concept.photo, dto, userId);
+  }
+
+  // "exporter les trois" (§11, carte de chaque photographie) — exporte
+  // toutes les variantes existantes de la photo (A/B/C et toute variante
+  // EXTRA) dans le même format/résolution. Séquentiel (pas Promise.all) :
+  // chaque export relit un fichier et ré-encode avec sharp/pdfkit,
+  // suffisamment coûteux en mémoire pour ne pas paralléliser sans borne.
+  async exporterToutesVariantesPhoto(userId: string, photoId: string, dto: ExporterConceptAvanceDto, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({
+      where: { id: photoId },
+      include: { project: true, concepts: true },
+    });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+
+    const concepts = photo.concepts.filter((c: { exportKey: string | null }) => c.exportKey);
+    if (concepts.length === 0) {
+      throw new BadRequestException("Aucune variante de cette photo n'a encore de fichier d'export.");
+    }
+
+    const resultats = [];
+    for (const concept of concepts) {
+      resultats.push(await this.genererEtEnregistrerExport(concept, photo, dto, userId));
+    }
+    return resultats;
+  }
+
+  async listerExportsConcept(userId: string, conceptId: string, shopId?: string) {
+    await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+    return this.prisma.studioExport.findMany({ where: { conceptId }, orderBy: { createdAt: "desc" } });
   }
 }

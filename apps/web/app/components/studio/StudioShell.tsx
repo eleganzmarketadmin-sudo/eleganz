@@ -6,6 +6,7 @@ import { StudioWorkspace, type Fetcher } from "./StudioWorkspace";
 import { GalerieValidation } from "./GalerieValidation";
 import { CentreAffinity } from "./CentreAffinity";
 import { ProductionQualite } from "./ProductionQualite";
+import { ExportParametres } from "./ExportParametres";
 import styles from "./StudioShell.module.css";
 
 /**
@@ -14,15 +15,16 @@ import styles from "./StudioShell.module.css";
  * "MISSION CORRECTIVE" du propriétaire : "une interface minimaliste
  * d'importation de photographies" n'est PAS le logiciel attendu). Le §11
  * liste exactement 8 menus ; cette coquille les affiche TOUS — jamais un
- * menu caché ou supprimé — mais seuls quatre sont profonds à ce stade
+ * menu caché ou supprimé — mais seuls cinq sont profonds à ce stade
  * (séquencement "profondeur d'abord" choisi par le propriétaire) :
  *
  *   - Studio créatif       → StudioWorkspace.tsx (inchangé, fonctionne déjà)
  *   - Galerie / Validation → GalerieValidation.tsx (19 déc. 2026)
  *   - Centre Affinity      → CentreAffinity.tsx (19 déc. 2026)
  *   - Production / Qualité → ProductionQualite.tsx (19 déc. 2026)
+ *   - Export / Paramètres  → ExportParametres.tsx (19 déc. 2026)
  *
- * Les 4 autres entrées du §11 sont RÉELLES dans la navigation (jamais
+ * Les 3 autres entrées du §11 sont RÉELLES dans la navigation (jamais
  * retirées "au nom de la simplification") mais affichent honnêtement
  * "bientôt disponible" tant qu'aucune fonctionnalité réelle n'est branchée
  * derrière — jamais un bouton qui prétend faire quelque chose qu'il ne fait
@@ -52,7 +54,7 @@ const MENUS: { id: MenuId; labelKey: string; disponible: boolean }[] = [
   { id: "production_qualite", labelKey: "studio_menuProductionQualite", disponible: true },
   { id: "centre_affinity", labelKey: "studio_menuCentreAffinity", disponible: true },
   { id: "bibliotheque", labelKey: "studio_menuBibliotheque", disponible: false },
-  { id: "export_parametres", labelKey: "studio_menuExportParametres", disponible: false },
+  { id: "export_parametres", labelKey: "studio_menuExportParametres", disponible: true },
 ];
 
 export function StudioShell(props: {
@@ -90,6 +92,7 @@ export function StudioShell(props: {
         {menuActif === "galerie_validation" && <GalerieValidation {...props} />}
         {menuActif === "centre_affinity" && <CentreAffinity {...props} />}
         {menuActif === "production_qualite" && <ProductionQualite apiBase={props.apiBase} fetcher={props.fetcher} />}
+        {menuActif === "export_parametres" && <ExportParametres apiBase={props.apiBase} fetcher={props.fetcher} />}
         {menuCourant.disponible === false && (
           <div className={styles.bientotDisponible}>
             <h2>{t(menuCourant.labelKey)}</h2>
