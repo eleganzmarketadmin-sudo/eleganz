@@ -28,6 +28,14 @@ export interface RecetteAffinity {
   // Paramètres attendus dans AffinityBridgeJob.parametres, documentés ici
   // pour le DTO de création et pour l'agent-pont — jamais de clé libre.
   parametresAttendus: string[];
+  // Paramètres FACULTATIFS reconnus (contrairement à parametresAttendus, ne
+  // bloquent pas la création du job s'ils sont absents) — 19 déc. 2026,
+  // §11 : "corriger seulement une zone". Format de "zoneSelectionnee" :
+  // "x,y,largeur,hauteur" — quatre nombres entre 0 et 1, fraction de la
+  // largeur/hauteur de l'image (voir studio.service.ts::creerJobAffinity
+  // pour la validation de format, et GalerieValidation.tsx côté front pour
+  // l'outil de sélection rectangle dessiné à la souris sur l'aperçu).
+  parametresFacultatifs?: string[];
   // Gabarit du script SDK réellement exécuté par l'agent-pont via
   // execute_script. Les "{{placeholders}}" sont substitués par l'agent à
   // partir de `parametres`, jamais interprétés côté serveur.
@@ -64,9 +72,18 @@ export const RECETTES_AFFINITY: Record<string, RecetteAffinity> = {
     type: "EDITION_GENERATIVE_IA_CANVA",
     titre: "Éditer un visuel avec IA Canva (édition générative)",
     description:
-      "Invoque canvaAI.generativeEditImage sur la sélection courante pour modifier un élément précis selon une consigne (ex. remplacer un fond, ajouter un élément). Même consommation de quota que generation-ia-canva-v1.",
+      "Invoque canvaAI.generativeEditImage sur la sélection courante pour modifier un élément précis selon une consigne (ex. remplacer un fond, ajouter un élément). Même consommation de quota que generation-ia-canva-v1. Si `zoneSelectionnee` est fourni (§11 : « corriger seulement une zone »), l'agent-pont doit D'ABORD sélectionner ce rectangle précis sur le calque avant l'édition générative, pour ne modifier QUE cette zone — sans ce paramètre, l'édition porte sur la sélection déjà active dans Affinity.",
     parametresAttendus: ["consigne"],
+    parametresFacultatifs: ["zoneSelectionnee"],
     scriptGabarit: `
+      // Si zoneSelectionnee est fourni ("x,y,largeur,hauteur", fractions
+      // 0-1 de l'image), sélectionner CE rectangle avant l'édition —
+      // jamais une édition generative "à l'aveugle" sur toute l'image
+      // quand l'utilisateur a demandé une correction localisée.
+      {{#if zoneSelectionnee}}
+      const [x, y, largeur, hauteur] = "{{zoneSelectionnee}}".split(",").map(Number);
+      await affinity.selectRectangle({ x, y, width: largeur, height: hauteur, unit: "fraction" });
+      {{/if}}
       const resultat = await affinity.canvaAI.generativeEditImage({ prompt: "{{consigne}}" });
       await affinity.renderSelection();
     `.trim(),

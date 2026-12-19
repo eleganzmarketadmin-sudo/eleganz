@@ -157,6 +157,18 @@ export class StudioController {
     return this.studioService.listerJobsAffinity(user.id, photoId);
   }
 
+  // Centre Affinity dédié (§11) — journal global et catalogue, scopés par
+  // compte (voir studio.service.ts::listerJournalAffinity).
+  @Get("affinity/journal")
+  listerJournalAffinity(@CurrentUser() user: AuthenticatedUser) {
+    return this.studioService.listerJournalAffinity(user.id);
+  }
+
+  @Get("affinity/capacites")
+  listerCapacitesAffinity() {
+    return this.studioService.listerCapacitesAffinity();
+  }
+
   /**
    * Les quatre routes suivantes sont appelées par l'agent-pont local
    * (bridge-agent/bridge.js), jamais par le navigateur : il s'authentifie
@@ -347,5 +359,20 @@ export class ShopStudioController {
     @Param("photoId") photoId: string,
   ) {
     return this.studioService.listerJobsAffinity(user.id, photoId, shopId);
+  }
+
+  // Centre Affinity dédié (§11) — mêmes méthodes que l'accès indépendant,
+  // toujours scopées par compte et non par boutique (voir
+  // studio.service.ts::listerJournalAffinity) : shopId n'est accepté ici
+  // que pour que la route existe sous /shops/:shopId/studio, jamais utilisé
+  // pour filtrer.
+  @Get("affinity/journal")
+  listerJournalAffinity(@CurrentUser() user: AuthenticatedUser) {
+    return this.studioService.listerJournalAffinity(user.id);
+  }
+
+  @Get("affinity/capacites")
+  listerCapacitesAffinity() {
+    return this.studioService.listerCapacitesAffinity();
   }
 }

@@ -545,6 +545,25 @@ const fr: Dictionnaire = {
   studio_actionAppliquerRegeneration: "Appliquer et régénérer",
   studio_noteCombinaison:
     "Combine l'exposition/le contraste de cette variante avec la teinte/saturation de l'autre, sur la même photo source — crée une nouvelle variante, sans toucher aux deux d'origine. Ce n'est pas un montage de décor : pour un vrai changement de décor, utilisez le pont Affinity.",
+  studio_actionCorrigerZone: "Corriger une zone",
+  studio_noteCorrectionZone:
+    "Dessinez un rectangle sur l'aperçu pour délimiter la zone à corriger, puis décrivez ce qu'il faut y changer. Cette demande est mise en file pour le pont Affinity — elle n'est traitée que lorsqu'un agent-pont connecté à Affinity est actif sur un ordinateur relié à ce compte (voir Centre Affinity). Rien n'est modifié instantanément ici.",
+  studio_consigneZone: "Ce qu'il faut changer dans cette zone",
+  studio_consigneZonePlaceholder: "Ex. : retirer la tache, remplacer le fond par un gris neutre…",
+  studio_actionEnvoyerCorrectionZone: "Envoyer au pont Affinity",
+  studio_zoneEnvoyeeConfirmation: "Demande envoyée — en file d'attente du pont Affinity.",
+
+  // Centre Affinity dédié (19 déc. 2026, §11) — voir CentreAffinity.tsx.
+  studio_centreAffinityNote:
+    "État de connexion, capacités disponibles et journal des opérations du pont Affinity, tous projets confondus — un seul agent-pont tourne sur l'ordinateur d'une personne (jamais par boutique).",
+  studio_affinityEtatConnexion: "État de connexion",
+  studio_affinityDernierAgent: "Dernier agent actif : « {agent} », le {date}.",
+  studio_affinityJamaisConnecte: "Aucun agent-pont ne s'est encore connecté — aucun travail n'a encore été pris en charge.",
+  studio_affinityCapacitesDisponibles: "Capacités disponibles",
+  studio_affinityCapacitesNote:
+    "Catalogue fixe des opérations prédéfinies proposées par ce pont — pas une détection en direct de ce qui est installé sur votre ordinateur.",
+  studio_affinityJournalOperations: "Journal des opérations",
+  studio_affinityJournalVide: "Aucun travail Affinity n'a encore été demandé.",
   accueil_questionMarket: "Vous cherchez à acheter ou vendre en ligne ?",
   accueil_descMarket: "— la vitrine qui réunit vendeurs et acheteurs congolais, tous secteurs confondus : recherche, commande et livraison suivie, où que vous soyez.",
   accueil_parcourirVitrine: "Parcourir la vitrine",
@@ -3621,6 +3640,24 @@ const en: Dictionnaire = {
   studio_actionAppliquerRegeneration: "Apply and regenerate",
   studio_noteCombinaison:
     "Combines this variant's exposure/contrast with the other one's hue/saturation, on the same source photo — creates a new variant without touching either original. This is not a scene edit: for an actual background change, use the Affinity bridge.",
+  studio_actionCorrigerZone: "Fix a zone",
+  studio_noteCorrectionZone:
+    "Draw a rectangle on the preview to mark the zone to fix, then describe what needs to change there. This request is queued for the Affinity bridge — it is only processed once a bridge agent connected to Affinity is running on a computer linked to this account (see Affinity Center). Nothing is changed instantly here.",
+  studio_consigneZone: "What to change in this zone",
+  studio_consigneZonePlaceholder: "E.g.: remove the stain, replace the background with neutral gray…",
+  studio_actionEnvoyerCorrectionZone: "Send to the Affinity bridge",
+  studio_zoneEnvoyeeConfirmation: "Request sent — queued for the Affinity bridge.",
+
+  studio_centreAffinityNote:
+    "Connection status, available capabilities, and operations log for the Affinity bridge, across all projects — a single bridge agent runs on one person's computer (never per shop).",
+  studio_affinityEtatConnexion: "Connection status",
+  studio_affinityDernierAgent: "Last active agent: \"{agent}\", on {date}.",
+  studio_affinityJamaisConnecte: "No bridge agent has connected yet — no job has been picked up yet.",
+  studio_affinityCapacitesDisponibles: "Available capabilities",
+  studio_affinityCapacitesNote:
+    "Fixed catalog of the predefined operations this bridge offers — not a live scan of what's installed on your computer.",
+  studio_affinityJournalOperations: "Operations log",
+  studio_affinityJournalVide: "No Affinity job has been requested yet.",
   accueil_questionMarket: "Looking to buy or sell online?",
   accueil_descMarket: "— the storefront bringing together Congolese sellers and buyers, across every sector: search, ordering and tracked delivery, wherever you are.",
   accueil_parcourirVitrine: "Browse the storefront",

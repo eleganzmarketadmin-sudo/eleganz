@@ -88,16 +88,16 @@ export interface Photo {
 // (studio.service.ts, affinity-scripts.ts). Le travail réel se fait sur
 // l'ordinateur relié à ce compte (Affinity + IA Canva) ; cette interface ne
 // fait que demander un travail et afficher son statut/résultat.
-type AffinityJobType =
+export type AffinityJobType =
   | "RETOUCHE_PRO"
   | "GENERATION_IA_CANVA"
   | "EDITION_GENERATIVE_IA_CANVA"
   | "SUPPRESSION_ARRIERE_PLAN"
   | "SELECTION_SUJET";
 
-type AffinityJobStatut = "EN_ATTENTE" | "EN_COURS" | "TERMINE" | "ECHEC" | "ANNULE";
+export type AffinityJobStatut = "EN_ATTENTE" | "EN_COURS" | "TERMINE" | "ECHEC" | "ANNULE";
 
-interface AffinityJob {
+export interface AffinityJob {
   id: string;
   type: AffinityJobType;
   statut: AffinityJobStatut;
@@ -657,7 +657,7 @@ function PontAffinity({
   );
 }
 
-function libellecleStatut(statut: AffinityJobStatut): string {
+export function libellecleStatut(statut: AffinityJobStatut): string {
   // EN_ATTENTE -> "EnAttente", EN_COURS -> "EnCours", etc. (clés i18n
   // studio_affinityStatutEnAttente...) — évite cinq clés dupliquées en dur.
   return statut

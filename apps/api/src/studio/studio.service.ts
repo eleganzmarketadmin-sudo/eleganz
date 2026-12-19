@@ -7,7 +7,7 @@ import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto } from "./dto/create-affinity-job.dto";
 import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
 import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
-import { trouverRecette } from "./affinity-scripts";
+import { trouverRecette, RECETTES_AFFINITY } from "./affinity-scripts";
 import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, calculerSousScoresAutomatiques, type CritereQualite } from "./qualite";
 import {
   analyserPhoto,
@@ -252,6 +252,21 @@ export class StudioService {
         throw new BadRequestException(`Paramètre requis manquant pour ${dto.scriptId} : "${cle}".`);
       }
     }
+    // "corriger seulement une zone" (19 déc. 2026, §11) — zoneSelectionnee
+    // est facultatif sur toute recette (voir affinity-scripts.ts), mais
+    // quand il est fourni son format doit être fiable AVANT d'être mis en
+    // file pour l'agent-pont : jamais une valeur non vérifiée qui ferait
+    // planter un script côté agent plus tard, hors de notre contrôle.
+    if (dto.parametres?.zoneSelectionnee !== undefined) {
+      const composantes = dto.parametres.zoneSelectionnee.split(",").map(Number);
+      const valide =
+        composantes.length === 4 && composantes.every((n) => Number.isFinite(n) && n >= 0 && n <= 1);
+      if (!valide) {
+        throw new BadRequestException(
+          'Format invalide pour "zoneSelectionnee" — attendu "x,y,largeur,hauteur", quatre nombres entre 0 et 1.',
+        );
+      }
+    }
 
     return this.prisma.affinityBridgeJob.create({
       data: {
@@ -270,6 +285,47 @@ export class StudioService {
     if (!photo) throw new NotFoundException("Photo introuvable.");
     this.verifierAcces(photo.project, userId, shopId);
     return this.prisma.affinityBridgeJob.findMany({ where: { photoId }, orderBy: { createdAt: "desc" } });
+  }
+
+  /**
+   * Journal GLOBAL des travaux Affinity de CE compte (19 déc. 2026, §11 :
+   * "Centre Affinity" — "historique des opérations"), toutes photos et
+   * tous projets confondus — scopé par `demandeParUserId`, jamais par
+   * boutique (même règle que listerJobsEnAttente : un seul agent-pont
+   * tourne sur l'ordinateur d'UNE personne, le paramètre shopId n'est donc
+   * accepté ici que pour que la route existe des deux côtés — il n'est
+   * jamais utilisé pour filtrer).
+   */
+  async listerJournalAffinity(userId: string) {
+    return this.prisma.affinityBridgeJob.findMany({
+      where: { demandeParUserId: userId },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+      include: {
+        photo: { select: { id: true, originalUrl: true, project: { select: { nom: true } } } },
+        concept: { select: { id: true, nom: true, code: true } },
+      },
+    });
+  }
+
+  /**
+   * Catalogue des opérations prédéfinies du pont Affinity (19 déc. 2026,
+   * §11 : "identification des outils disponibles"). C'est le catalogue
+   * FIXE de RECETTES_AFFINITY (affinity-scripts.ts) — jamais une détection
+   * en temps réel de ce qui est installé sur l'ordinateur de la personne
+   * (aucune capacité de scanner son poste n'existe) : le Centre Affinity
+   * l'affiche honnêtement comme "opérations disponibles via ce pont",
+   * jamais comme un diagnostic live de son installation Affinity.
+   */
+  listerCapacitesAffinity() {
+    return Object.values(RECETTES_AFFINITY).map((r) => ({
+      scriptId: r.scriptId,
+      type: r.type,
+      titre: r.titre,
+      description: r.description,
+      parametresAttendus: r.parametresAttendus,
+      parametresFacultatifs: r.parametresFacultatifs ?? [],
+    }));
   }
 
   /**

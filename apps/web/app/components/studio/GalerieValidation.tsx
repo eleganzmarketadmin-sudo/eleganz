@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import type { Fetcher, ErreurApi, ProjetResume, ProjetDetail, Photo, Concept, VerdictQualite } from "./StudioWorkspace";
 import styles from "./GalerieValidation.module.css";
@@ -230,12 +230,76 @@ function CarteConceptGalerie({
   onChange: () => void;
 }) {
   const { t } = useLocale();
-  const [modal, setModal] = useState<null | "zoom" | "avantApres" | "historique" | "combiner" | "regenerer">(null);
+  const [modal, setModal] = useState<null | "zoom" | "avantApres" | "historique" | "combiner" | "regenerer" | "zone">(
+    null,
+  );
   const [envoi, setEnvoi] = useState(false);
   const [erreurLocale, setErreurLocale] = useState<string | null>(null);
   const [revisions, setRevisions] = useState<Revision[] | null>(null);
   const [curseurAvantApres, setCurseurAvantApres] = useState(50);
   const [parametres, setParametres] = useState<ParametresRegeneration>(() => parametresInitiaux(concept));
+
+  // Correction par zone masquée (19 déc. 2026, §11) — met en file un travail
+  // du pont Affinity avec un rectangle précis, voir affinity-scripts.ts
+  // (recette "edition-generative-ia-canva-v1", paramètre facultatif
+  // "zoneSelectionnee"). N'applique RIEN ici : la correction réelle attend
+  // un agent-pont connecté à Affinity (voir le Centre Affinity, "bientôt
+  // disponible") — jamais un résultat instantané simulé localement.
+  const [zoneSelection, setZoneSelection] = useState<{ x: number; y: number; largeur: number; hauteur: number } | null>(
+    null,
+  );
+  const [glissementActif, setGlissementActif] = useState<{ x0: number; y0: number } | null>(null);
+  const [consigneZone, setConsigneZone] = useState("");
+  const [zoneEnvoyee, setZoneEnvoyee] = useState(false);
+
+  function demarrerGlissement(e: MouseEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setGlissementActif({ x0: x, y0: y });
+    setZoneSelection({ x, y, largeur: 0, hauteur: 0 });
+  }
+
+  function deplacerGlissement(e: MouseEvent<HTMLDivElement>) {
+    if (!glissementActif) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    setZoneSelection({
+      x: Math.min(glissementActif.x0, x),
+      y: Math.min(glissementActif.y0, y),
+      largeur: Math.abs(x - glissementActif.x0),
+      hauteur: Math.abs(y - glissementActif.y0),
+    });
+  }
+
+  function terminerGlissement() {
+    setGlissementActif(null);
+  }
+
+  async function envoyerCorrectionZone() {
+    if (!zoneSelection || zoneSelection.largeur <= 0 || zoneSelection.hauteur <= 0 || !consigneZone.trim()) return;
+    setEnvoi(true);
+    setErreurLocale(null);
+    const arrondi = (n: number) => Math.round(n * 1000) / 1000;
+    try {
+      await fetcher.post(`${apiBase}/photos/${photo.id}/affinity-jobs`, {
+        scriptId: "edition-generative-ia-canva-v1",
+        conceptId: concept.id,
+        parametres: {
+          consigne: consigneZone.trim(),
+          zoneSelectionnee: [zoneSelection.x, zoneSelection.y, zoneSelection.largeur, zoneSelection.hauteur]
+            .map(arrondi)
+            .join(","),
+        },
+      });
+      setZoneEnvoyee(true);
+    } catch (e) {
+      setErreurLocale((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    } finally {
+      setEnvoi(false);
+    }
+  }
 
   async function basculerSelection() {
     setEnvoi(true);
@@ -342,6 +406,17 @@ function CarteConceptGalerie({
           </button>
           <button type="button" onClick={() => setModal("regenerer")}>
             {t("studio_actionRegenerer")}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setZoneSelection(null);
+              setConsigneZone("");
+              setZoneEnvoyee(false);
+              setModal("zone");
+            }}
+          >
+            {t("studio_actionCorrigerZone")}
           </button>
           {siblings.length > 0 && (
             <button type="button" onClick={() => setModal("combiner")}>
@@ -485,6 +560,61 @@ function CarteConceptGalerie({
           <button type="button" className={styles.boutonAppliquer} disabled={envoi} onClick={appliquerRegeneration}>
             {envoi ? t("studio_qualiteEnvoiEnCours") : t("studio_actionAppliquerRegeneration")}
           </button>
+        </Superposition>
+      )}
+
+      {modal === "zone" && (
+        <Superposition onFermer={() => setModal(null)} titre={t("studio_actionCorrigerZone")}>
+          <p className={styles.noteModal}>{t("studio_noteCorrectionZone")}</p>
+          {zoneEnvoyee ? (
+            <p className={styles.confirmationZone}>{t("studio_zoneEnvoyeeConfirmation")}</p>
+          ) : (
+            <>
+              <div
+                className={styles.conteneurZone}
+                onMouseDown={demarrerGlissement}
+                onMouseMove={deplacerGlissement}
+                onMouseUp={terminerGlissement}
+                onMouseLeave={terminerGlissement}
+              >
+                <img
+                  src={concept.previewUrl ?? photo.originalUrl}
+                  alt=""
+                  className={styles.imageZoneBase}
+                  draggable={false}
+                />
+                {zoneSelection && zoneSelection.largeur > 0 && zoneSelection.hauteur > 0 && (
+                  <div
+                    className={styles.rectangleZone}
+                    style={{
+                      left: `${zoneSelection.x * 100}%`,
+                      top: `${zoneSelection.y * 100}%`,
+                      width: `${zoneSelection.largeur * 100}%`,
+                      height: `${zoneSelection.hauteur * 100}%`,
+                    }}
+                  />
+                )}
+              </div>
+              <label className={styles.champConsigneZone}>
+                {t("studio_consigneZone")}
+                <input
+                  type="text"
+                  value={consigneZone}
+                  maxLength={300}
+                  onChange={(e) => setConsigneZone(e.target.value)}
+                  placeholder={t("studio_consigneZonePlaceholder")}
+                />
+              </label>
+              <button
+                type="button"
+                className={styles.boutonAppliquer}
+                disabled={envoi || !zoneSelection || zoneSelection.largeur <= 0 || !consigneZone.trim()}
+                onClick={envoyerCorrectionZone}
+              >
+                {envoi ? t("studio_qualiteEnvoiEnCours") : t("studio_actionEnvoyerCorrectionZone")}
+              </button>
+            </>
+          )}
         </Superposition>
       )}
 
