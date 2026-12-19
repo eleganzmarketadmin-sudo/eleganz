@@ -1142,7 +1142,7 @@ export class StudioService {
           photoId,
           role: "DIRECTEUR",
           contenu: reponse.reponse,
-          actionProposee: reponse.actionProposee ?? undefined,
+          actionProposee: reponse.actionProposee ? (reponse.actionProposee as object) : undefined,
         },
       }),
     ]);
