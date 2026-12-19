@@ -1,0 +1,122 @@
+.conteneur {
+  margin-top: var(--espace-4);
+  border-top: 1px dashed var(--color-border);
+  padding-top: var(--espace-3);
+}
+
+.conteneur h4 {
+  margin: 0 0 var(--espace-1);
+}
+
+.note {
+  color: var(--color-texte-muted);
+  font-size: 0.75rem;
+  max-width: 70ch;
+  margin: 0 0 var(--espace-3);
+}
+
+.texteAttente {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+}
+
+.listeMessages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  max-height: 320px;
+  overflow-y: auto;
+  margin-bottom: var(--espace-3);
+}
+
+.messageUtilisateur,
+.messageDirecteur {
+  padding: var(--espace-2) var(--espace-3);
+  max-width: 85%;
+  font-size: 0.8125rem;
+}
+
+.messageUtilisateur p,
+.messageDirecteur p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.messageUtilisateur {
+  align-self: flex-end;
+  background: var(--color-violet-texte);
+  color: #fff;
+}
+
+.messageDirecteur {
+  align-self: flex-start;
+  background: var(--color-surface-muted);
+  color: var(--color-ink);
+}
+
+.carteAction {
+  margin-top: var(--espace-2);
+  display: flex;
+  align-items: center;
+  gap: var(--espace-2);
+  flex-wrap: wrap;
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--espace-2);
+}
+
+.libelleAction {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.carteAction button {
+  border: 1px solid var(--color-ink);
+  background: var(--color-ink);
+  color: #fff;
+  padding: var(--espace-1) var(--espace-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.carteAction button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.erreur {
+  color: var(--color-flamme-texte);
+  font-size: 0.8125rem;
+  margin: 0 0 var(--espace-2);
+}
+
+.zoneEnvoi {
+  display: flex;
+  gap: var(--espace-2);
+}
+
+.zoneEnvoi input {
+  flex: 1 1 auto;
+  padding: var(--espace-2) var(--espace-3);
+  border: 1px solid var(--color-border);
+  min-height: 40px;
+  font: inherit;
+  font-size: 0.8125rem;
+}
+
+.zoneEnvoi button {
+  background: var(--color-violet-texte);
+  color: #fff;
+  border: none;
+  padding: var(--espace-2) var(--espace-3);
+  min-height: 40px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zoneEnvoi button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

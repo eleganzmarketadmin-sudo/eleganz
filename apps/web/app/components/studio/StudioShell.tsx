@@ -43,9 +43,15 @@ import styles from "./StudioShell.module.css";
  *
  * Le Directeur artistique conversationnel (§11, requis par la "MISSION
  * CORRECTIVE" — connexion d'un vrai assistant conversationnel, approuvée
- * par le propriétaire) n'est PAS un menu séparé du §11 : il reste à
- * construire À L'INTÉRIEUR de la carte de chaque photographie (voir
- * GalerieValidation.tsx), pas encore commencé à ce stade.
+ * par le propriétaire) n'est PAS un menu séparé du §11 : il est construit
+ * À L'INTÉRIEUR de la carte de chaque photographie (voir
+ * GalerieValidation.tsx → DirecteurArtistique.tsx), avec un VRAI appel API
+ * (apps/api/src/studio/directeur-artistique.ts) qui ne fait que PROPOSER
+ * une action parmi un catalogue fermé — jamais l'exécuter lui-même.
+ * Honnêteté opérationnelle : tant que la variable d'environnement
+ * ANTHROPIC_API_KEY n'est pas configurée sur le déploiement Railway, cet
+ * espace répond par un message d'indisponibilité clair, jamais une fausse
+ * conversation.
  *
  * Limite connue et assumée de cette étape : chaque espace profond garde
  * SON PROPRE sélecteur de projet (pas d'état de projet partagé entre

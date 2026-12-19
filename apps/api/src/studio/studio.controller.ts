@@ -16,6 +16,7 @@ import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } 
 import { ExporterConceptAvanceDto } from "./dto/export-avance.dto";
 import { MettreAJourParametresProjetDto } from "./dto/parametres-projet.dto";
 import { CreerDesignDto } from "./dto/design-collections.dto";
+import { EnvoyerMessageDirecteurDto } from "./dto/directeur-artistique.dto";
 
 const TYPES_RESULTAT_AUTORISES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -252,6 +253,22 @@ export class StudioController {
   @Get("projects/:projectId/designs")
   listerDesignsProjet(@CurrentUser() user: AuthenticatedUser, @Param("projectId") projectId: string) {
     return this.studioService.listerDesignsProjet(user.id, projectId);
+  }
+
+  // Directeur artistique conversationnel (§11, "carte de chaque
+  // photographie") — voir directeur-artistique.ts pour l'appel API réel.
+  @Get("photos/:photoId/directeur-artistique/messages")
+  listerConversationDirecteur(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
+    return this.studioService.listerConversationDirecteur(user.id, photoId);
+  }
+
+  @Post("photos/:photoId/directeur-artistique/messages")
+  envoyerMessageDirecteur(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("photoId") photoId: string,
+    @Body() dto: EnvoyerMessageDirecteurDto,
+  ) {
+    return this.studioService.envoyerMessageDirecteur(user.id, photoId, dto);
   }
 
   /**
@@ -558,5 +575,24 @@ export class ShopStudioController {
     @Param("projectId") projectId: string,
   ) {
     return this.studioService.listerDesignsProjet(user.id, projectId, shopId);
+  }
+
+  @Get("photos/:photoId/directeur-artistique/messages")
+  listerConversationDirecteur(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+  ) {
+    return this.studioService.listerConversationDirecteur(user.id, photoId, shopId);
+  }
+
+  @Post("photos/:photoId/directeur-artistique/messages")
+  envoyerMessageDirecteur(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+    @Body() dto: EnvoyerMessageDirecteurDto,
+  ) {
+    return this.studioService.envoyerMessageDirecteur(user.id, photoId, dto, shopId);
   }
 }

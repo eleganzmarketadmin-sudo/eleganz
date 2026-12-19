@@ -4685,6 +4685,9 @@ model StudioPhoto {
 
   concepts StudioConcept[]
   affinityBridgeJobs AffinityBridgeJob[]
+  // Directeur artistique conversationnel (19 déc. 2026, §11) — voir
+  // StudioMessageDirecteur ci-dessous.
+  messagesDirecteur StudioMessageDirecteur[]
 
   @@index([projectId])
 }
@@ -4894,6 +4897,43 @@ model StudioDesignCreation {
   createdAt DateTime @default(now())
 
   @@index([conceptId])
+}
+
+// ───────────────────────────────────────────────────────────────────────
+// Directeur artistique conversationnel (19 déc. 2026) — §11 du cahier des
+// charges, "Conversation avec le directeur artistique" (sur la carte de
+// chaque photographie). Décision du propriétaire (AskUserQuestion) : "Oui,
+// connecter un vrai assistant conversationnel" — voir
+// apps/api/src/studio/directeur-artistique.ts pour l'appel API réel et le
+// catalogue FERMÉ d'actions qu'il peut PROPOSER (jamais exécuter lui-même).
+// ───────────────────────────────────────────────────────────────────────
+enum StudioRoleMessageDirecteur {
+  UTILISATEUR
+  DIRECTEUR
+}
+
+model StudioMessageDirecteur {
+  id      String      @id @default(uuid())
+  photoId String
+  photo   StudioPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+
+  role    StudioRoleMessageDirecteur
+  contenu String
+
+  // Action réelle proposée par le directeur pour ce message (une parmi
+  // "regeneration"/"combinaison"/"export"/"design"/"job_affinity", voir
+  // directeur-artistique.ts::ActionProposee) — null si le message est
+  // purement conversationnel (réponse, question de clarification, refus
+  // honnête d'une demande hors capacités réelles). JAMAIS exécutée
+  // automatiquement : "L'utilisateur décide" (Prompt B du cahier des
+  // charges) — l'application de cette action repasse par les points
+  // d'entrée déjà validés (regenererConcept, combinerConcepts, etc.)
+  // seulement quand l'utilisateur clique explicitement "Appliquer".
+  actionProposee Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([photoId])
 }
 
 enum StudioQualiteVerdict {

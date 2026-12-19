@@ -3,6 +3,7 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import type { Fetcher, ErreurApi, ProjetResume, ProjetDetail, Photo, Concept, VerdictQualite } from "./StudioWorkspace";
+import { DirecteurArtistique } from "./DirecteurArtistique";
 import styles from "./GalerieValidation.module.css";
 
 /**
@@ -210,6 +211,8 @@ function SectionPhotoGalerie({
           ))}
         </div>
       )}
+
+      <DirecteurArtistique photo={photo} apiBase={apiBase} fetcher={fetcher} onChange={onChange} />
     </section>
   );
 }

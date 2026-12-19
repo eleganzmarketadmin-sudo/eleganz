@@ -1,4 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
 import { randomUUID, createHash } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
@@ -10,6 +16,7 @@ import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } 
 import { ExporterConceptAvanceDto } from "./dto/export-avance.dto";
 import { MettreAJourParametresProjetDto } from "./dto/parametres-projet.dto";
 import { CreerDesignDto } from "./dto/design-collections.dto";
+import { EnvoyerMessageDirecteurDto } from "./dto/directeur-artistique.dto";
 import { trouverRecette, RECETTES_AFFINITY } from "./affinity-scripts";
 import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, calculerSousScoresAutomatiques, type CritereQualite } from "./qualite";
 import {
@@ -21,6 +28,12 @@ import {
 } from "./recettes";
 import { genererFichierExport, CONTENT_TYPE_PAR_FORMAT, EXTENSION_PAR_FORMAT } from "./export-avance";
 import { composerDesign, genererApercuDesign, GABARITS_DESIGN } from "./design-gabarits";
+import {
+  obtenirReponseDirecteur,
+  ErreurDirecteurNonConfigure,
+  ErreurDirecteurIndisponible,
+  type MessageHistorique,
+} from "./directeur-artistique";
 
 /**
  * Studio Créatif IA ELEGANZ — premier incrément (19 déc. 2026, cahier des
@@ -1046,5 +1059,102 @@ export class StudioService {
       orderBy: { createdAt: "desc" },
       include: { concept: { select: { code: true, nom: true, photoId: true } } },
     });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Directeur artistique conversationnel (19 déc. 2026, §11 : "Conversation
+  // avec le directeur artistique", sur la carte de chaque photographie).
+  // Décision du propriétaire (AskUserQuestion) : "Oui, connecter un vrai
+  // assistant conversationnel" — voir directeur-artistique.ts pour l'appel
+  // API réel. Ce service ne fait QUE persister l'échange et retourner la
+  // réponse : il n'exécute JAMAIS l'action proposée (Prompt B du cahier des
+  // charges : "L'utilisateur décide") — l'application réelle d'une
+  // proposition passe par l'un des points d'entrée déjà validés
+  // (regenererConcept, combinerConcepts, exporterConceptAvance,
+  // creerDesign, creerJobAffinity), appelé séparément quand l'utilisateur
+  // clique "Appliquer" côté interface.
+  // ─────────────────────────────────────────────────────────────────────
+
+  async envoyerMessageDirecteur(userId: string, photoId: string, dto: EnvoyerMessageDirecteurDto, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({
+      where: { id: photoId },
+      include: { project: true, concepts: true },
+    });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+
+    // Historique EXISTANT uniquement — le nouveau message utilisateur n'est
+    // persisté qu'après le succès de l'appel (voir plus bas) : jamais une
+    // question sans réponse qui traîne dans l'historique si l'appel échoue.
+    const messagesExistants = await this.prisma.studioMessageDirecteur.findMany({
+      where: { photoId },
+      orderBy: { createdAt: "asc" },
+      take: 40,
+    });
+    const historique: MessageHistorique[] = messagesExistants.map((m: { role: string; contenu: string }) => ({
+      role: m.role as MessageHistorique["role"],
+      contenu: m.contenu,
+    }));
+
+    const resumeConcepts = photo.concepts.map((c: { id: string; code: string; nom: string; intention: string; recette: string; parametres: unknown; qualiteTotal: number | null; qualiteVerdict: string | null; exportKey: string | null }) => ({
+      id: c.id,
+      code: c.code,
+      nom: c.nom,
+      intention: c.intention,
+      recette: c.recette,
+      parametres: c.parametres,
+      qualiteTotal: c.qualiteTotal,
+      qualiteVerdict: c.qualiteVerdict,
+      exportDisponible: c.exportKey !== null,
+    }));
+
+    let reponse: Awaited<ReturnType<typeof obtenirReponseDirecteur>>;
+    try {
+      reponse = await obtenirReponseDirecteur({
+        photo: { id: photo.id, diagnostic: photo.diagnostic, concepts: resumeConcepts },
+        historique,
+        messageUtilisateur: dto.message,
+      });
+    } catch (err) {
+      if (err instanceof ErreurDirecteurNonConfigure) {
+        throw new ServiceUnavailableException(
+          "Le directeur artistique conversationnel n'est pas encore configuré sur ce déploiement (clé API manquante).",
+        );
+      }
+      if (err instanceof ErreurDirecteurIndisponible) {
+        // Erreur réelle de l'appel (réseau, quota, clé invalide...) —
+        // jamais fabriquer une fausse réponse à la place.
+        throw new ServiceUnavailableException(
+          "Le directeur artistique conversationnel est momentanément indisponible — réessayez dans un instant.",
+        );
+      }
+      throw err;
+    }
+
+    // Les deux messages (utilisateur puis directeur) ne sont créés
+    // qu'ensemble, une fois la réponse réellement obtenue.
+    const [messageUtilisateur, messageDirecteur] = await this.prisma.$transaction([
+      this.prisma.studioMessageDirecteur.create({
+        data: { photoId, role: "UTILISATEUR", contenu: dto.message },
+      }),
+      this.prisma.studioMessageDirecteur.create({
+        data: {
+          photoId,
+          role: "DIRECTEUR",
+          contenu: reponse.reponse,
+          actionProposee: reponse.actionProposee ?? undefined,
+        },
+      }),
+    ]);
+
+    return { messageUtilisateur, messageDirecteur };
+  }
+
+  async listerConversationDirecteur(userId: string, photoId: string, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({ where: { id: photoId }, include: { project: true } });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+
+    return this.prisma.studioMessageDirecteur.findMany({ where: { photoId }, orderBy: { createdAt: "asc" } });
   }
 }
