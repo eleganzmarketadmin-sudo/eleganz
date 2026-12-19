@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import { IsIn, IsString } from "class-validator";
 import { StaffRole } from "@eleganz/database";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
@@ -9,6 +10,19 @@ import { StudioService } from "./studio.service";
 import { CreateStudioProjectDto } from "./dto/create-project.dto";
 import { RequestPhotoUploadDto } from "./dto/request-photo-upload.dto";
 import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
+import { CreateAffinityJobDto, EchecAffinityJobDto, RecupererResultatAffinityJobDto } from "./dto/create-affinity-job.dto";
+
+const TYPES_RESULTAT_AUTORISES = ["image/jpeg", "image/png", "image/webp"] as const;
+
+class PrendreEnChargeDto {
+  @IsString()
+  nomAgent!: string;
+}
+
+class DemandeUrlResultatDto {
+  @IsIn(TYPES_RESULTAT_AUTORISES)
+  contentType!: (typeof TYPES_RESULTAT_AUTORISES)[number];
+}
 
 /**
  * Accès INDÉPENDANT du Studio Créatif IA — "studio photo pro" autonome
@@ -60,6 +74,73 @@ export class StudioController {
   @Get("photos/:photoId")
   obtenirPhoto(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
     return this.studioService.obtenirPhoto(user.id, photoId);
+  }
+
+  // ───────────────────────────────────────────────────────────────────
+  // Pont Affinity (19 déc. 2026) — demande d'un travail, consultable
+  // depuis n'importe quel accès (indépendant ou boutique, voir plus bas
+  // dans ShopStudioController), mais la file d'attente de l'agent-pont
+  // ci-dessous est volontairement SCOPÉE PAR COMPTE, jamais par boutique
+  // (voir studio.service.ts::listerJobsEnAttente) : un seul agent tourne
+  // sur l'ordinateur d'une personne, pas par boutique.
+  // ───────────────────────────────────────────────────────────────────
+
+  @Post("photos/:photoId/affinity-jobs")
+  creerJobAffinity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("photoId") photoId: string,
+    @Body() dto: CreateAffinityJobDto,
+  ) {
+    return this.studioService.creerJobAffinity(user.id, photoId, dto);
+  }
+
+  @Get("photos/:photoId/affinity-jobs")
+  listerJobsAffinity(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
+    return this.studioService.listerJobsAffinity(user.id, photoId);
+  }
+
+  /**
+   * Les quatre routes suivantes sont appelées par l'agent-pont local
+   * (bridge-agent/bridge.js), jamais par le navigateur : il s'authentifie
+   * avec le JETON DE LA MÊME PERSONNE (aucun compte de service séparé pour
+   * ce premier incrément), donc ces routes vivent ici plutôt que sous
+   * /shops/:shopId/studio.
+   */
+  @Get("affinity-jobs/en-attente")
+  listerJobsEnAttente(@CurrentUser() user: AuthenticatedUser) {
+    return this.studioService.listerJobsEnAttente(user.id);
+  }
+
+  @Post("affinity-jobs/:jobId/prendre-en-charge")
+  prendreEnChargeJob(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("jobId") jobId: string,
+    @Body() dto: PrendreEnChargeDto,
+  ) {
+    return this.studioService.prendreEnChargeJob(user.id, jobId, dto.nomAgent);
+  }
+
+  @Post("affinity-jobs/:jobId/resultat-url")
+  creerUrlResultatJob(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("jobId") jobId: string,
+    @Body() dto: DemandeUrlResultatDto,
+  ) {
+    return this.studioService.creerUrlResultatJob(user.id, jobId, dto.contentType);
+  }
+
+  @Post("affinity-jobs/:jobId/terminer")
+  terminerJob(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("jobId") jobId: string,
+    @Body() dto: RecupererResultatAffinityJobDto,
+  ) {
+    return this.studioService.terminerJob(user.id, jobId, dto.resultatKey, dto.resultatUrl);
+  }
+
+  @Post("affinity-jobs/:jobId/echouer")
+  echouerJob(@CurrentUser() user: AuthenticatedUser, @Param("jobId") jobId: string, @Body() dto: EchecAffinityJobDto) {
+    return this.studioService.echouerJob(user.id, jobId, dto.erreur);
   }
 }
 
@@ -130,5 +211,24 @@ export class ShopStudioController {
     @Param("photoId") photoId: string,
   ) {
     return this.studioService.obtenirPhoto(user.id, photoId, shopId);
+  }
+
+  @Post("photos/:photoId/affinity-jobs")
+  creerJobAffinity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+    @Body() dto: CreateAffinityJobDto,
+  ) {
+    return this.studioService.creerJobAffinity(user.id, photoId, dto, shopId);
+  }
+
+  @Get("photos/:photoId/affinity-jobs")
+  listerJobsAffinity(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+  ) {
+    return this.studioService.listerJobsAffinity(user.id, photoId, shopId);
   }
 }

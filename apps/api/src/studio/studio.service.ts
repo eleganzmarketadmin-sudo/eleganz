@@ -4,7 +4,9 @@ import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
 import { CreateStudioProjectDto } from "./dto/create-project.dto";
 import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
+import { CreateAffinityJobDto } from "./dto/create-affinity-job.dto";
 import { analyserPhoto, genererTroisConcepts } from "./recettes";
+import { trouverRecette } from "./affinity-scripts";
 
 /**
  * Studio Créatif IA ELEGANZ — premier incrément (19 déc. 2026, cahier des
@@ -185,5 +187,114 @@ export class StudioService {
     if (!photo) throw new NotFoundException("Photo introuvable.");
     this.verifierAcces(photo.project, userId, shopId);
     return photo;
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Pont Affinity (19 déc. 2026) — voir le commentaire au-dessus du modèle
+  // AffinityBridgeJob dans schema.prisma pour l'architecture (file d'attente
+  // consommée par un agent-pont tournant sur l'ordinateur du propriétaire,
+  // jamais atteignable directement depuis Railway).
+  // ─────────────────────────────────────────────────────────────────────
+
+  /**
+   * Crée un travail en attente. `demandeParUserId` est toujours l'appelant
+   * réel (peut différer du propriétaire du projet pour un membre boutique
+   * autorisé) — jamais déduit du projet.
+   */
+  async creerJobAffinity(userId: string, photoId: string, dto: CreateAffinityJobDto, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({
+      where: { id: photoId },
+      include: { project: true },
+    });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+
+    if (dto.conceptId) {
+      const concept = await this.prisma.studioConcept.findUnique({ where: { id: dto.conceptId } });
+      if (!concept || concept.photoId !== photoId) {
+        throw new BadRequestException("Ce concept n'appartient pas à cette photo.");
+      }
+    }
+
+    const recette = trouverRecette(dto.scriptId);
+    for (const cle of recette.parametresAttendus) {
+      if (!dto.parametres?.[cle]) {
+        throw new BadRequestException(`Paramètre requis manquant pour ${dto.scriptId} : "${cle}".`);
+      }
+    }
+
+    return this.prisma.affinityBridgeJob.create({
+      data: {
+        photoId,
+        conceptId: dto.conceptId ?? null,
+        demandeParUserId: userId,
+        type: recette.type,
+        scriptId: dto.scriptId,
+        parametres: dto.parametres ?? {},
+      },
+    });
+  }
+
+  async listerJobsAffinity(userId: string, photoId: string, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({ where: { id: photoId }, include: { project: true } });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+    return this.prisma.affinityBridgeJob.findMany({ where: { photoId }, orderBy: { createdAt: "desc" } });
+  }
+
+  /**
+   * File d'attente de l'agent-pont — SCOPÉE PAR UTILISATEUR, jamais par
+   * boutique : l'agent tourne sur l'ordinateur d'UNE personne connectée à
+   * son propre compte ELEGANZ, qui peut avoir des travaux venant aussi bien
+   * de projets indépendants que de projets de boutiques dont elle est
+   * propriétaire/manager.
+   */
+  async listerJobsEnAttente(userId: string) {
+    return this.prisma.affinityBridgeJob.findMany({
+      where: { demandeParUserId: userId, statut: "EN_ATTENTE" },
+      orderBy: { createdAt: "asc" },
+      include: { photo: true, concept: true },
+    });
+  }
+
+  private async obtenirJobPourAgent(userId: string, jobId: string) {
+    const job = await this.prisma.affinityBridgeJob.findUnique({ where: { id: jobId } });
+    if (!job) throw new NotFoundException("Travail introuvable.");
+    if (job.demandeParUserId !== userId) {
+      throw new ForbiddenException("Ce travail n'a pas été demandé par ce compte.");
+    }
+    return job;
+  }
+
+  async prendreEnChargeJob(userId: string, jobId: string, nomAgent: string) {
+    const job = await this.obtenirJobPourAgent(userId, jobId);
+    if (job.statut !== "EN_ATTENTE") {
+      throw new BadRequestException(`Ce travail n'est plus en attente (statut actuel : ${job.statut}).`);
+    }
+    return this.prisma.affinityBridgeJob.update({
+      where: { id: jobId },
+      data: { statut: "EN_COURS", pris_en_charge_par: nomAgent, demarreAt: new Date() },
+    });
+  }
+
+  async creerUrlResultatJob(userId: string, jobId: string, contentType: string) {
+    await this.obtenirJobPourAgent(userId, jobId);
+    return this.storage.creerUrlUpload(`studio/affinity-resultats/${jobId}`, contentType);
+  }
+
+  async terminerJob(userId: string, jobId: string, resultatKey: string, resultatUrl: string) {
+    await this.obtenirJobPourAgent(userId, jobId);
+    return this.prisma.affinityBridgeJob.update({
+      where: { id: jobId },
+      data: { statut: "TERMINE", resultatKey, resultatUrl, termineAt: new Date() },
+    });
+  }
+
+  async echouerJob(userId: string, jobId: string, erreur: string) {
+    await this.obtenirJobPourAgent(userId, jobId);
+    return this.prisma.affinityBridgeJob.update({
+      where: { id: jobId },
+      data: { statut: "ECHEC", erreur, termineAt: new Date() },
+    });
   }
 }

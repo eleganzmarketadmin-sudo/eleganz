@@ -586,6 +586,10 @@ model User {
   // voir ModulesMenu.tsx) ; voir StudioProject ci-dessous pour l'usage
   // intégré boutique (shopId renseigné).
   studioProjects StudioProject[]
+  // Pont Affinity (19 déc. 2026) — voir AffinityBridgeJob : qui a demandé
+  // chaque opération, distinct du propriétaire du projet quand un membre
+  // de boutique autorisé déclenche la demande.
+  affinityBridgeJobs AffinityBridgeJob[]
   // Équipe institution (16 nov. 2026) — voir le commentaire sur
   // InstitutionStaff. Relation 1-1 optionnelle : un compte ELEGANZ
   // n'appartient qu'à une seule institution au plus.
@@ -4626,6 +4630,7 @@ model StudioPhoto {
   updatedAt DateTime @updatedAt
 
   concepts StudioConcept[]
+  affinityBridgeJobs AffinityBridgeJob[]
 
   @@index([projectId])
 }
@@ -4653,5 +4658,86 @@ model StudioConcept {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  affinityBridgeJobs AffinityBridgeJob[]
+
   @@unique([photoId, code])
+}
+
+// ───────────────────────────────────────────────────────────────────────
+// Pont Affinity (19 déc. 2026) — §9 et roadmap Stage 3 du cahier des
+// charges "ELEGANZ Creative Studio AI". Audit Phase 0 confirmé le même
+// jour : la version installée est "Affinity by Canva" (build 5118,
+// unifiée, gratuite), qui embarque un serveur MCP local exposant un SDK
+// JavaScript complet (execute_script) — y compris des opérations IA Canva
+// (generateImage, generativeEditImage, removeBackground, selectSubject),
+// couvertes par l'abonnement Canva payant déjà actif sur ce compte
+// (confirmé par le propriétaire). Le serveur MCP d'Affinity tourne EN
+// LOCAL sur l'ordinateur du propriétaire (loopback) : le backend Railway
+// (cloud) ne peut pas l'atteindre directement. Ce modèle représente donc
+// une file d'attente de travaux qu'un agent-pont tournant SUR cet
+// ordinateur (ou, en attendant, une intervention manuelle guidée) vient
+// consommer, exécute via le SDK Affinity, puis dépose le résultat sur R2.
+// Jamais de script arbitraire envoyé par le client : seules des recettes
+// prédéfinies et versionnées (scriptId) peuvent être demandées — même
+// logique de traçabilité que StudioConcept.recette.
+enum AffinityOperationType {
+  RETOUCHE_PRO
+  GENERATION_IA_CANVA
+  EDITION_GENERATIVE_IA_CANVA
+  SUPPRESSION_ARRIERE_PLAN
+  SELECTION_SUJET
+}
+
+enum AffinityBridgeStatut {
+  EN_ATTENTE
+  EN_COURS
+  TERMINE
+  ECHEC
+  ANNULE
+}
+
+model AffinityBridgeJob {
+  id String @id @default(uuid())
+
+  // La cible est toujours une photo du Studio ; optionnellement un concept
+  // précis (ex. affiner le concept B avec une édition générative) plutôt
+  // que l'original brut.
+  photoId String
+  photo   StudioPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  conceptId String?
+  concept   StudioConcept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  // Qui a déclenché la demande (peut différer du propriétaire du projet
+  // dans le cas d'un membre de boutique autorisé) — traçabilité, jamais
+  // déductible après coup.
+  demandeParUserId String
+  demandeParUser   User   @relation(fields: [demandeParUserId], references: [id])
+
+  type   AffinityOperationType
+  statut AffinityBridgeStatut  @default(EN_ATTENTE)
+
+  // Identifiant de la recette/script prédéfini demandé (jamais de JS
+  // arbitraire fourni par le client — voir commentaire plus haut) et ses
+  // paramètres (ex. consigne texte pour une édition générative).
+  scriptId   String
+  parametres Json?
+
+  // Renseigné par l'agent-pont qui prend en charge le travail (nom de
+  // machine ou identifiant d'agent) — permet de distinguer plusieurs
+  // postes équipés d'Affinity à l'avenir.
+  pris_en_charge_par String?
+
+  resultatKey String?
+  resultatUrl String?
+  erreur      String?
+
+  createdAt   DateTime  @default(now())
+  demarreAt   DateTime?
+  termineAt   DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  @@index([photoId])
+  @@index([conceptId])
+  @@index([statut])
+  @@index([demandeParUserId])
 }
