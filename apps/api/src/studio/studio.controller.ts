@@ -169,6 +169,13 @@ export class StudioController {
     return this.studioService.listerCapacitesAffinity();
   }
 
+  // Production / Qualité dédiée (§11) — voir
+  // studio.service.ts::obtenirTableauProductionQualite.
+  @Get("production-qualite")
+  obtenirTableauProductionQualite(@CurrentUser() user: AuthenticatedUser) {
+    return this.studioService.obtenirTableauProductionQualite(user.id);
+  }
+
   /**
    * Les quatre routes suivantes sont appelées par l'agent-pont local
    * (bridge-agent/bridge.js), jamais par le navigateur : il s'authentifie
@@ -374,5 +381,13 @@ export class ShopStudioController {
   @Get("affinity/capacites")
   listerCapacitesAffinity() {
     return this.studioService.listerCapacitesAffinity();
+  }
+
+  // Production / Qualité dédiée (§11) — à la différence du journal
+  // Affinity, ici shopId FILTRE réellement (toute la boutique, pas que le
+  // compte courant) — voir studio.service.ts::obtenirTableauProductionQualite.
+  @Get("production-qualite")
+  obtenirTableauProductionQualite(@CurrentUser() user: AuthenticatedUser, @Param("shopId") shopId: string) {
+    return this.studioService.obtenirTableauProductionQualite(user.id, shopId);
   }
 }

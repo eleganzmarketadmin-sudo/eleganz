@@ -384,6 +384,81 @@ export class StudioService {
     });
   }
 
+  /**
+   * Tableau Production / Qualité (19 déc. 2026, §11) : "File réelle,
+   * progression, incidents, reprises, coûts, audits et défauts." Même
+   * filtre d'accès que listerProjets (shopId ? toute la boutique :
+   * seulement les projets indépendants DE CE compte) — jamais les projets
+   * d'un autre compte ni d'une autre boutique.
+   *
+   * Honnêteté sur "coûts" : aucun suivi de coût monétaire par projet
+   * n'existe dans ce module (voir docs/studio/COST_MODEL.md, "Pas de suivi
+   * de coût par projet ou par boutique dans la base de données") — le seul
+   * chiffre réel disponible est le VOLUME de travaux Affinity demandés
+   * (proxy honnête de la consommation du quota Canva partagé), jamais un
+   * montant inventé.
+   */
+  async obtenirTableauProductionQualite(userId: string, shopId?: string) {
+    const whereProjet = shopId ? { shopId } : { userId, shopId: null };
+
+    const photos = await this.prisma.studioPhoto.findMany({
+      where: { project: whereProjet },
+      include: {
+        project: { select: { id: true, nom: true } },
+        concepts: {
+          select: { id: true, code: true, qualiteVerdict: true, qualiteTotal: true, qualiteDefautCritique: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 300,
+    });
+
+    type PhotoTableauBord = {
+      id: string;
+      originalUrl: string;
+      statut: string;
+      erreur: string | null;
+      project: { id: string; nom: string };
+      concepts: {
+        id: string;
+        code: string;
+        qualiteVerdict: string | null;
+        qualiteTotal: number | null;
+        qualiteDefautCritique: boolean;
+      }[];
+    };
+
+    const parStatut: Record<string, number> = {};
+    for (const p of photos as PhotoTableauBord[]) parStatut[p.statut] = (parStatut[p.statut] ?? 0) + 1;
+
+    const incidents = (photos as PhotoTableauBord[])
+      .filter((p) => p.statut === "ECHEC")
+      .map((p) => ({ id: p.id, originalUrl: p.originalUrl, erreur: p.erreur, projetNom: p.project.nom }));
+
+    const aReprendre = (photos as PhotoTableauBord[])
+      .map((p) => ({
+        id: p.id,
+        originalUrl: p.originalUrl,
+        projetNom: p.project.nom,
+        concepts: p.concepts.filter(
+          (c) => c.qualiteVerdict === "REPRISE" || c.qualiteVerdict === "CORRECTION_CIBLEE" || c.qualiteDefautCritique,
+        ),
+      }))
+      .filter((p) => p.concepts.length > 0);
+
+    const volumeJobsAffinity = await this.prisma.affinityBridgeJob.count({
+      where: { photo: { project: whereProjet } },
+    });
+
+    return {
+      totalPhotos: photos.length,
+      parStatut,
+      incidents,
+      aReprendre,
+      volumeJobsAffinity,
+    };
+  }
+
   // ─────────────────────────────────────────────────────────────────────
   // Historique de versions, régénération et combinaison (19 déc. 2026,
   // §11 du cahier des charges : "revenir à une version", "régénérer une
