@@ -12,6 +12,7 @@ import { RequestPhotoUploadDto } from "./dto/request-photo-upload.dto";
 import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto, EchecAffinityJobDto, RecupererResultatAffinityJobDto } from "./dto/create-affinity-job.dto";
 import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
+import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
 
 const TYPES_RESULTAT_AUTORISES = ["image/jpeg", "image/png", "image/webp"] as const;
 
@@ -86,6 +87,51 @@ export class StudioController {
     @Body() dto: SoumettreQualiteDto,
   ) {
     return this.studioService.soumettreQualiteConcept(user.id, conceptId, dto);
+  }
+
+  // Historique de versions, régénération et combinaison (§11 : "revenir à
+  // une version", "régénérer une seule variante", "combiner décor et
+  // lumière") — voir studio.service.ts pour ce que chacune signifie
+  // réellement sur le moteur déterministe.
+  @Post("concepts/:conceptId/selection")
+  definirSelection(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: DefinirSelectionConceptDto,
+  ) {
+    return this.studioService.definirSelectionConcept(user.id, conceptId, dto);
+  }
+
+  @Get("concepts/:conceptId/revisions")
+  listerRevisions(@CurrentUser() user: AuthenticatedUser, @Param("conceptId") conceptId: string) {
+    return this.studioService.listerRevisionsConcept(user.id, conceptId);
+  }
+
+  @Post("concepts/:conceptId/regenerer")
+  regenererConcept(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: RegenererConceptDto,
+  ) {
+    return this.studioService.regenererConcept(user.id, conceptId, dto);
+  }
+
+  @Post("concepts/:conceptId/revisions/:revisionId/restaurer")
+  restaurerRevision(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("conceptId") conceptId: string,
+    @Param("revisionId") revisionId: string,
+  ) {
+    return this.studioService.restaurerRevisionConcept(user.id, conceptId, revisionId);
+  }
+
+  @Post("photos/:photoId/combiner")
+  combinerConcepts(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("photoId") photoId: string,
+    @Body() dto: CombinerConceptsDto,
+  ) {
+    return this.studioService.combinerConcepts(user.id, photoId, dto);
   }
 
   // ───────────────────────────────────────────────────────────────────
@@ -233,6 +279,55 @@ export class ShopStudioController {
     @Body() dto: SoumettreQualiteDto,
   ) {
     return this.studioService.soumettreQualiteConcept(user.id, conceptId, dto, shopId);
+  }
+
+  @Post("concepts/:conceptId/selection")
+  definirSelection(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: DefinirSelectionConceptDto,
+  ) {
+    return this.studioService.definirSelectionConcept(user.id, conceptId, dto, shopId);
+  }
+
+  @Get("concepts/:conceptId/revisions")
+  listerRevisions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+  ) {
+    return this.studioService.listerRevisionsConcept(user.id, conceptId, shopId);
+  }
+
+  @Post("concepts/:conceptId/regenerer")
+  regenererConcept(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+    @Body() dto: RegenererConceptDto,
+  ) {
+    return this.studioService.regenererConcept(user.id, conceptId, dto, shopId);
+  }
+
+  @Post("concepts/:conceptId/revisions/:revisionId/restaurer")
+  restaurerRevision(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("conceptId") conceptId: string,
+    @Param("revisionId") revisionId: string,
+  ) {
+    return this.studioService.restaurerRevisionConcept(user.id, conceptId, revisionId, shopId);
+  }
+
+  @Post("photos/:photoId/combiner")
+  combinerConcepts(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+    @Body() dto: CombinerConceptsDto,
+  ) {
+    return this.studioService.combinerConcepts(user.id, photoId, dto, shopId);
   }
 
   @Post("photos/:photoId/affinity-jobs")

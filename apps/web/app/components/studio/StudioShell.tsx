@@ -1,0 +1,96 @@
+"use client";
+
+import { useState } from "react";
+import { useLocale } from "../../lib/i18n/LocaleContext";
+import { StudioWorkspace, type Fetcher } from "./StudioWorkspace";
+import { GalerieValidation } from "./GalerieValidation";
+import styles from "./StudioShell.module.css";
+
+/**
+ * Coquille de navigation du Studio Créatif IA — §11 du cahier des charges
+ * ("Expérience utilisateur et menus prioritaires", 19 déc. 2026, suite à la
+ * "MISSION CORRECTIVE" du propriétaire : "une interface minimaliste
+ * d'importation de photographies" n'est PAS le logiciel attendu). Le §11
+ * liste exactement 8 menus ; cette coquille les affiche TOUS — jamais un
+ * menu caché ou supprimé — mais seuls deux sont profonds à ce stade
+ * (séquencement "profondeur d'abord" choisi par le propriétaire) :
+ *
+ *   - Studio créatif       → StudioWorkspace.tsx (inchangé, fonctionne déjà)
+ *   - Galerie / Validation → GalerieValidation.tsx (nouveau, 19 déc. 2026)
+ *
+ * Les 6 autres entrées du §11 sont RÉELLES dans la navigation (jamais
+ * retirées "au nom de la simplification") mais affichent honnêtement
+ * "bientôt disponible" tant qu'aucune fonctionnalité réelle n'est branchée
+ * derrière — jamais un bouton qui prétend faire quelque chose qu'il ne fait
+ * pas (règle explicite du propriétaire : "chaque menu, sous-menu et bouton
+ * doit correspondre à une fonctionnalité réellement opérationnelle").
+ *
+ * Limite connue et assumée de cette étape : les deux espaces profonds
+ * gardent CHACUN leur propre sélecteur de projet (pas d'état de projet
+ * partagé entre menus) — voir le commentaire dans GalerieValidation.tsx.
+ */
+
+type MenuId =
+  | "accueil"
+  | "studio_creatif"
+  | "design_collections"
+  | "galerie_validation"
+  | "production_qualite"
+  | "centre_affinity"
+  | "bibliotheque"
+  | "export_parametres";
+
+const MENUS: { id: MenuId; labelKey: string; disponible: boolean }[] = [
+  { id: "accueil", labelKey: "studio_menuAccueilProjets", disponible: false },
+  { id: "studio_creatif", labelKey: "studio_menuStudioCreatif", disponible: true },
+  { id: "design_collections", labelKey: "studio_menuDesignCollections", disponible: false },
+  { id: "galerie_validation", labelKey: "studio_menuGalerieValidation", disponible: true },
+  { id: "production_qualite", labelKey: "studio_menuProductionQualite", disponible: false },
+  { id: "centre_affinity", labelKey: "studio_menuCentreAffinity", disponible: false },
+  { id: "bibliotheque", labelKey: "studio_menuBibliotheque", disponible: false },
+  { id: "export_parametres", labelKey: "studio_menuExportParametres", disponible: false },
+];
+
+export function StudioShell(props: {
+  apiBase: string;
+  fetcher: Fetcher;
+  uploaderFichier: (uploadUrl: string, fichier: File) => Promise<void>;
+  obtenirJeton: () => string | null;
+}) {
+  const { t } = useLocale();
+  const [menuActif, setMenuActif] = useState<MenuId>("studio_creatif");
+  const menuCourant = MENUS.find((m) => m.id === menuActif)!;
+
+  return (
+    <div className={styles.coquille}>
+      <nav className={styles.barreLaterale} aria-label={t("studio_navigationPrincipale")}>
+        <p className={styles.etiquetteBarre}>{t("studio_titreApplication")}</p>
+        <ul className={styles.listeMenus}>
+          {MENUS.map((m) => (
+            <li key={m.id}>
+              <button
+                type="button"
+                className={`${styles.itemMenu} ${menuActif === m.id ? styles.itemMenuActif : ""}`}
+                onClick={() => setMenuActif(m.id)}
+              >
+                <span>{t(m.labelKey)}</span>
+                {!m.disponible && <span className={styles.badgeBientot}>{t("studio_badgeBientotDisponible")}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <div className={styles.contenu}>
+        {menuActif === "studio_creatif" && <StudioWorkspace {...props} />}
+        {menuActif === "galerie_validation" && <GalerieValidation {...props} />}
+        {menuCourant.disponible === false && (
+          <div className={styles.bientotDisponible}>
+            <h2>{t(menuCourant.labelKey)}</h2>
+            <p>{t("studio_texteBientotDisponible")}</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -6,8 +6,15 @@ import { CreateStudioProjectDto } from "./dto/create-project.dto";
 import { CreateStudioPhotoDto } from "./dto/create-photo.dto";
 import { CreateAffinityJobDto } from "./dto/create-affinity-job.dto";
 import { SoumettreQualiteDto } from "./dto/soumettre-qualite.dto";
+import { RegenererConceptDto, CombinerConceptsDto, DefinirSelectionConceptDto } from "./dto/regenerer-concept.dto";
 import { trouverRecette } from "./affinity-scripts";
-import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, type CritereQualite } from "./qualite";
+import { CRITERES_QUALITE, construireGrilleInitiale, calculerTotalEtVerdict, calculerSousScoresAutomatiques, type CritereQualite } from "./qualite";
+import {
+  analyserPhoto,
+  recetteParametree,
+  normaliserParametresConcept,
+  type ParametresPersonnalises,
+} from "./recettes";
 
 /**
  * Studio Créatif IA ELEGANZ — premier incrément (19 déc. 2026, cahier des
@@ -318,6 +325,264 @@ export class StudioService {
     return this.prisma.affinityBridgeJob.update({
       where: { id: jobId },
       data: { statut: "ECHEC", erreur, termineAt: new Date() },
+    });
+  }
+
+  // ─────────────────────────────────────────────────────────────────────
+  // Historique de versions, régénération et combinaison (19 déc. 2026,
+  // §11 du cahier des charges : "revenir à une version", "régénérer une
+  // seule variante", "combiner décor et lumière"). Voir recettes.ts pour
+  // le moteur partagé (recetteParametree) et ce que "combiner" signifie
+  // réellement sur un moteur déterministe (des réglages, jamais un montage
+  // de pixels de deux images — un vrai changement de décor reste du
+  // ressort du pont Affinity).
+  // ─────────────────────────────────────────────────────────────────────
+
+  private async obtenirConceptAvecAcces(userId: string, conceptId: string, shopId?: string) {
+    const concept = await this.prisma.studioConcept.findUnique({
+      where: { id: conceptId },
+      include: { photo: { include: { project: true } } },
+    });
+    if (!concept) throw new NotFoundException("Concept introuvable.");
+    this.verifierAcces(concept.photo.project, userId, shopId);
+    return concept;
+  }
+
+  /**
+   * Archive l'état COURANT d'un concept (fichiers + grille qualité) en une
+   * nouvelle StudioConceptRevision, AVANT de le remplacer. Les fichiers sont
+   * recopiés vers un chemin d'historique dédié (download + re-upload —
+   * StorageService n'expose pas d'opération de copie serveur à serveur) :
+   * sans cette recopie, écraser le chemin "en direct" aurait aussi changé
+   * le contenu pointé par l'URL déjà stockée dans la révision archivée.
+   */
+  private async archiverEtatActuel(
+    concept: { id: string; photoId: string; code: string; recette: string; parametres: unknown; previewKey: string | null; exportKey: string | null; qualiteCriteres: unknown; qualiteTotal: number | null; qualiteVerdict: string | null },
+    projectId: string,
+    origine: "regeneration_parametree" | "combinaison" | "restauration",
+  ) {
+    const numero = (await this.prisma.studioConceptRevision.count({ where: { conceptId: concept.id } })) + 1;
+
+    let previewHist: { key: string; publicUrl: string } | null = null;
+    let exportHist: { key: string; publicUrl: string } | null = null;
+    if (concept.previewKey && concept.exportKey) {
+      const [previewBuf, exportBuf] = await Promise.all([
+        this.storage.telechargerObjet(concept.previewKey),
+        this.storage.telechargerObjet(concept.exportKey),
+      ]);
+      const prefixeHist = `studio/${projectId}/photos/${concept.photoId}/${concept.code}/historique/${concept.id}/${numero}`;
+      [previewHist, exportHist] = await Promise.all([
+        this.storage.televerserBuffer(`${prefixeHist}/apercu.jpg`, previewBuf, "image/jpeg"),
+        this.storage.televerserBuffer(`${prefixeHist}/export.jpg`, exportBuf, "image/jpeg"),
+      ]);
+    }
+
+    await this.prisma.studioConceptRevision.create({
+      data: {
+        conceptId: concept.id,
+        numero,
+        origine,
+        recette: concept.recette,
+        parametres: (concept.parametres ?? {}) as object,
+        previewUrl: previewHist?.publicUrl ?? null,
+        previewKey: previewHist?.key ?? null,
+        exportUrl: exportHist?.publicUrl ?? null,
+        exportKey: exportHist?.key ?? null,
+        qualiteCriteres: (concept.qualiteCriteres ?? undefined) as object | undefined,
+        qualiteTotal: concept.qualiteTotal,
+        qualiteVerdict: concept.qualiteVerdict as never,
+      },
+    });
+  }
+
+  async definirSelectionConcept(userId: string, conceptId: string, dto: DefinirSelectionConceptDto, shopId?: string) {
+    await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+    return this.prisma.studioConcept.update({
+      where: { id: conceptId },
+      data: { selectionnee: dto.selectionnee },
+    });
+  }
+
+  async listerRevisionsConcept(userId: string, conceptId: string, shopId?: string) {
+    await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+    return this.prisma.studioConceptRevision.findMany({
+      where: { conceptId },
+      orderBy: { numero: "desc" },
+    });
+  }
+
+  async regenererConcept(userId: string, conceptId: string, dto: RegenererConceptDto, shopId?: string) {
+    const concept = await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+
+    await this.archiverEtatActuel(concept, concept.photo.projectId, "regeneration_parametree");
+
+    // Repart des paramètres actuels du concept (normalisés), puis applique
+    // seulement les champs fournis dans la requête — jamais une
+    // réinitialisation totale si l'utilisateur n'ajuste qu'un seul curseur.
+    const parametresActuels = normaliserParametresConcept(concept.recette, concept.parametres);
+    const parametresVoulus: Partial<ParametresPersonnalises> = { ...parametresActuels, ...dto };
+
+    const originalBuffer = await this.storage.telechargerObjet(concept.photo.originalKey);
+    const { diagnostic, orienteeBuffer } = await analyserPhoto(originalBuffer);
+    const resultat = await recetteParametree(orienteeBuffer, parametresVoulus);
+
+    const prefixeConcept = `studio/${concept.photo.projectId}/photos/${concept.photoId}/${concept.code}`;
+    const [preview, exportFichier] = await Promise.all([
+      this.storage.televerserBuffer(`${prefixeConcept}/apercu.jpg`, resultat.preview, "image/jpeg"),
+      this.storage.televerserBuffer(`${prefixeConcept}/export.jpg`, resultat.export, "image/jpeg"),
+    ]);
+
+    // Nouvelle image = nouvelle grille qualité. Les 2 critères mesurables
+    // sont recalculés ; les 8 critères humains repartent à zéro — un
+    // jugement porté sur l'ANCIENNE image ne vaut pas pour la nouvelle
+    // (voir qualite.ts).
+    const grille = construireGrilleInitiale();
+    const automatiques = await calculerSousScoresAutomatiques(diagnostic, resultat.export);
+    for (const critere of grille) {
+      const auto = automatiques[critere.cle as "nettete_details" | "export"];
+      if (auto) {
+        critere.pointsObtenus = auto.points;
+        critere.commentaire = auto.commentaire;
+      }
+    }
+    const { total, verdict } = calculerTotalEtVerdict(grille, false);
+
+    return this.prisma.studioConcept.update({
+      where: { id: conceptId },
+      data: {
+        recette: "regeneration_parametree_v1",
+        intention: "Variante régénérée avec des réglages personnalisés.",
+        parametres: resultat.parametres as unknown as object,
+        previewUrl: preview.publicUrl,
+        previewKey: preview.key,
+        exportUrl: exportFichier.publicUrl,
+        exportKey: exportFichier.key,
+        qualiteCriteres: grille as unknown as object,
+        qualiteTotal: total,
+        qualiteVerdict: verdict,
+        qualiteDefautCritique: false,
+        qualiteValideeParUserId: null,
+        qualiteValideeAt: null,
+      },
+      include: { revisions: { orderBy: { numero: "desc" } } },
+    });
+  }
+
+  async restaurerRevisionConcept(userId: string, conceptId: string, revisionId: string, shopId?: string) {
+    const concept = await this.obtenirConceptAvecAcces(userId, conceptId, shopId);
+    const revision = await this.prisma.studioConceptRevision.findUnique({ where: { id: revisionId } });
+    if (!revision || revision.conceptId !== conceptId) {
+      throw new NotFoundException("Version introuvable pour ce concept.");
+    }
+
+    // L'état courant devient lui aussi une révision avant d'être remplacé —
+    // une restauration n'efface jamais rien, elle s'ajoute à l'historique
+    // (§11 : "les corrections ne doivent pas effacer les autres choix").
+    await this.archiverEtatActuel(concept, concept.photo.projectId, "restauration");
+
+    // Recopie les fichiers de la révision choisie vers le chemin "en
+    // direct" du concept (même raison que dans archiverEtatActuel : pas
+    // d'opération de copie serveur à serveur disponible).
+    let previewLive = { url: concept.previewUrl, key: concept.previewKey };
+    let exportLive = { url: concept.exportUrl, key: concept.exportKey };
+    if (revision.previewKey && revision.exportKey) {
+      const [previewBuf, exportBuf] = await Promise.all([
+        this.storage.telechargerObjet(revision.previewKey),
+        this.storage.telechargerObjet(revision.exportKey),
+      ]);
+      const prefixeConcept = `studio/${concept.photo.projectId}/photos/${concept.photoId}/${concept.code}`;
+      const [preview, exportFichier] = await Promise.all([
+        this.storage.televerserBuffer(`${prefixeConcept}/apercu.jpg`, previewBuf, "image/jpeg"),
+        this.storage.televerserBuffer(`${prefixeConcept}/export.jpg`, exportBuf, "image/jpeg"),
+      ]);
+      previewLive = { url: preview.publicUrl, key: preview.key };
+      exportLive = { url: exportFichier.publicUrl, key: exportFichier.key };
+    }
+
+    return this.prisma.studioConcept.update({
+      where: { id: conceptId },
+      data: {
+        recette: revision.recette ?? concept.recette,
+        parametres: (revision.parametres ?? {}) as object,
+        previewUrl: previewLive.url,
+        previewKey: previewLive.key,
+        exportUrl: exportLive.url,
+        exportKey: exportLive.key,
+        qualiteCriteres: (revision.qualiteCriteres ?? undefined) as object | undefined,
+        qualiteTotal: revision.qualiteTotal,
+        qualiteVerdict: revision.qualiteVerdict,
+        qualiteDefautCritique: false,
+        qualiteValideeParUserId: null,
+        qualiteValideeAt: null,
+      },
+      include: { revisions: { orderBy: { numero: "desc" } } },
+    });
+  }
+
+  async combinerConcepts(userId: string, photoId: string, dto: CombinerConceptsDto, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({
+      where: { id: photoId },
+      include: { project: true, concepts: true },
+    });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+
+    const conceptLumiere = photo.concepts.find((c: { id: string }) => c.id === dto.conceptLumiereId);
+    const conceptCouleur = photo.concepts.find((c: { id: string }) => c.id === dto.conceptCouleurId);
+    if (!conceptLumiere || !conceptCouleur) {
+      throw new BadRequestException("Les deux concepts à combiner doivent appartenir à cette photo.");
+    }
+
+    const paramsLumiere = normaliserParametresConcept(conceptLumiere.recette, conceptLumiere.parametres);
+    const paramsCouleur = normaliserParametresConcept(conceptCouleur.recette, conceptCouleur.parametres);
+    const parametresCombines: Partial<ParametresPersonnalises> = {
+      pente: paramsLumiere.pente,
+      liftExposition: paramsLumiere.liftExposition,
+      rechauffement: paramsCouleur.rechauffement,
+      saturation: paramsCouleur.saturation,
+      sigmaNettete: Math.max(paramsLumiere.sigmaNettete, paramsCouleur.sigmaNettete),
+      noirEtBlanc: paramsCouleur.noirEtBlanc,
+    };
+
+    const originalBuffer = await this.storage.telechargerObjet(photo.originalKey);
+    const { diagnostic, orienteeBuffer } = await analyserPhoto(originalBuffer);
+    const resultat = await recetteParametree(orienteeBuffer, parametresCombines);
+
+    const conceptId = randomUUID();
+    const prefixeConcept = `studio/${photo.projectId}/photos/${photoId}/EXTRA-${conceptId}`;
+    const [preview, exportFichier] = await Promise.all([
+      this.storage.televerserBuffer(`${prefixeConcept}/apercu.jpg`, resultat.preview, "image/jpeg"),
+      this.storage.televerserBuffer(`${prefixeConcept}/export.jpg`, resultat.export, "image/jpeg"),
+    ]);
+
+    const grille = construireGrilleInitiale();
+    const automatiques = await calculerSousScoresAutomatiques(diagnostic, resultat.export);
+    for (const critere of grille) {
+      const auto = automatiques[critere.cle as "nettete_details" | "export"];
+      if (auto) {
+        critere.pointsObtenus = auto.points;
+        critere.commentaire = auto.commentaire;
+      }
+    }
+    const { total, verdict } = calculerTotalEtVerdict(grille, false);
+
+    return this.prisma.studioConcept.create({
+      data: {
+        id: conceptId,
+        photoId,
+        code: "EXTRA",
+        nom: `Combinaison (${conceptLumiere.nom} × ${conceptCouleur.nom})`,
+        intention: `Lumière/contraste de « ${conceptLumiere.nom} », teinte/couleur de « ${conceptCouleur.nom} » — même photo source, aucun montage de décor réel (voir le pont Affinity pour cela).`,
+        recette: "combinaison_v1",
+        parametres: resultat.parametres as unknown as object,
+        previewUrl: preview.publicUrl,
+        previewKey: preview.key,
+        exportUrl: exportFichier.publicUrl,
+        exportKey: exportFichier.key,
+        qualiteCriteres: grille as unknown as object,
+        qualiteTotal: total,
+        qualiteVerdict: verdict,
+      },
     });
   }
 }

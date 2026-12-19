@@ -228,3 +228,139 @@ export async function genererTroisConcepts(
   const c = await recetteNoirEtBlancMasterpiece(orienteeBuffer, diagnostic);
   return [a, b, c];
 }
+
+/**
+ * Moteur paramétrable partagé — §11 du cahier des charges : "régénérer une
+ * seule variante" et "combiner décor et lumière" (19 déc. 2026). Les trois
+ * recettes fixes ci-dessus (`recetteBeauteNaturelle`/`recetteCinemaEditorial`/
+ * `recetteNoirEtBlancMasterpiece`) restent inchangées — elles produisent
+ * TOUJOURS le triptyque initial A/B/C à la création d'une photo. Cette
+ * fonction factorise le MÊME type de pipeline sharp (gain de contraste
+ * centré + balance chaud/froid + saturation + netteté, ou noir & blanc) pour
+ * une régénération ou une combinaison ultérieure, avec des paramètres soit
+ * ajustés manuellement par l'utilisateur, soit empruntés à deux concepts
+ * différents (combinaison). Jamais une "fusion" de pixels entre deux
+ * images : une combinaison "décor/lumière" sur ce moteur déterministe ne
+ * peut combiner que des PARAMÈTRES DE RÉGLAGE (exposition/contraste d'un
+ * côté, teinte/saturation de l'autre) appliqués à la MÊME photo source —
+ * un vrai changement de décor reste du ressort du pont Affinity/IA Canva
+ * (voir studio.service.ts::creerJobAffinity), jamais simulé ici.
+ */
+export interface ParametresPersonnalises {
+  pente: number; // contraste, 1.0 = neutre
+  liftExposition: number; // décalage d'exposition, -60..60
+  rechauffement: number; // teinte chaud(+)/froid(-), -30..30 — ignoré si noirEtBlanc
+  saturation: number; // 0..2.5 — ignoré si noirEtBlanc
+  sigmaNettete: number; // 0.1..3
+  noirEtBlanc: boolean;
+}
+
+const BORNES_PERSONNALISATION = {
+  pente: [0.5, 2.0] as const,
+  liftExposition: [-60, 60] as const,
+  rechauffement: [-30, 30] as const,
+  saturation: [0, 2.5] as const,
+  sigmaNettete: [0.1, 3] as const,
+};
+
+function borner(valeur: number, [min, max]: readonly [number, number]): number {
+  if (!Number.isFinite(valeur)) return min;
+  return Math.max(min, Math.min(max, valeur));
+}
+
+/**
+ * Jamais des paramètres bruts envoyés par le client directement dans
+ * `.linear()`/`.modulate()` sans passer par cette fonction — les photos et
+ * les requêtes sont des données non fiables (CLAUDE.md du module), une
+ * valeur extrême ou non numérique ne doit jamais produire un fichier
+ * corrompu ni un pipeline sharp qui lève une exception non maîtrisée.
+ */
+export function clamperParametresPersonnalises(p: Partial<ParametresPersonnalises>): ParametresPersonnalises {
+  return {
+    pente: borner(p.pente ?? 1, BORNES_PERSONNALISATION.pente),
+    liftExposition: borner(p.liftExposition ?? 0, BORNES_PERSONNALISATION.liftExposition),
+    rechauffement: borner(p.rechauffement ?? 0, BORNES_PERSONNALISATION.rechauffement),
+    saturation: borner(p.saturation ?? 1, BORNES_PERSONNALISATION.saturation),
+    sigmaNettete: borner(p.sigmaNettete ?? 0.8, BORNES_PERSONNALISATION.sigmaNettete),
+    noirEtBlanc: p.noirEtBlanc === true,
+  };
+}
+
+export async function recetteParametree(
+  buffer: Buffer,
+  parametresBruts: Partial<ParametresPersonnalises>,
+): Promise<{ export: Buffer; preview: Buffer; parametres: ParametresPersonnalises }> {
+  const params = clamperParametresPersonnalises(parametresBruts);
+  const offset = offsetContrasteCentre(params.pente, params.liftExposition);
+
+  let pipeline = sharp(buffer);
+  if (params.noirEtBlanc) {
+    pipeline = pipeline.greyscale().linear(params.pente, offset).sharpen({ sigma: params.sigmaNettete });
+  } else {
+    pipeline = pipeline
+      .linear(
+        [params.pente, params.pente, params.pente],
+        [offset + params.rechauffement, offset, offset - params.rechauffement],
+      )
+      .modulate({ saturation: params.saturation })
+      .sharpen({ sigma: params.sigmaNettete });
+  }
+
+  const fichiers = await finaliser(pipeline);
+  return { ...fichiers, parametres: params };
+}
+
+/**
+ * Convertit les `parametres` stockés d'un concept A/B/C/EXTRA existant (qui
+ * n'ont pas tous la même forme — voir les trois recettes fixes ci-dessus,
+ * B appelle sa teinte "froid" avec le signe inversé, C n'a ni teinte ni
+ * saturation puisqu'il est en noir & blanc) vers la forme canonique
+ * `ParametresPersonnalises`, pour que l'écran "régénérer cette variante"
+ * puisse toujours proposer les mêmes curseurs quelle que soit l'origine du
+ * concept. Approximatif par construction pour un concept déjà régénéré par
+ * le pont Affinity (recette non "_v1" déterministe) : renvoie alors des
+ * valeurs neutres plutôt que d'halluciner une correspondance.
+ */
+export function normaliserParametresConcept(recette: string, parametres: unknown): ParametresPersonnalises {
+  const p = (parametres ?? {}) as Record<string, unknown>;
+  const nombre = (cle: string, defaut: number): number => (typeof p[cle] === "number" ? (p[cle] as number) : defaut);
+
+  if (recette === "noir_et_blanc_masterpiece_v1") {
+    return clamperParametresPersonnalises({
+      pente: nombre("pente", 1.18),
+      liftExposition: 0,
+      rechauffement: 0,
+      saturation: 1,
+      sigmaNettete: nombre("sigmaNettete", 0.8),
+      noirEtBlanc: true,
+    });
+  }
+  if (recette === "cinema_editorial_v1") {
+    return clamperParametresPersonnalises({
+      pente: nombre("pente", 1.2),
+      liftExposition: nombre("liftExposition", -9),
+      rechauffement: -nombre("froid", 6), // "froid" = teinte inversée de "rechauffement"
+      saturation: nombre("saturation", 0.88),
+      sigmaNettete: nombre("sigmaNettete", 0.8),
+      noirEtBlanc: false,
+    });
+  }
+  if (recette === "beaute_naturelle_v1") {
+    return clamperParametresPersonnalises({
+      pente: nombre("pente", 1.06),
+      liftExposition: nombre("liftExposition", 0),
+      rechauffement: nombre("rechauffement", 5),
+      saturation: nombre("saturation", 1.05),
+      sigmaNettete: nombre("sigmaNettete", 0.8),
+      noirEtBlanc: false,
+    });
+  }
+  // Concept déjà personnalisé (régénération/combinaison antérieure) — les
+  // paramètres sont déjà dans la forme canonique.
+  if (recette === "regeneration_parametree_v1" || recette === "combinaison_v1") {
+    return clamperParametresPersonnalises(p as Partial<ParametresPersonnalises>);
+  }
+  // Origine inconnue (ex. résultat importé depuis le pont Affinity) — valeurs
+  // neutres plutôt qu'une approximation inventée.
+  return clamperParametresPersonnalises({});
+}

@@ -1,0 +1,386 @@
+.entete {
+  margin-bottom: var(--espace-4);
+}
+
+.note {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  max-width: 70ch;
+}
+
+.erreur {
+  background: var(--color-flamme);
+  color: #fff;
+  padding: var(--espace-3);
+  margin-bottom: var(--espace-4);
+}
+
+.selecteurProjet {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  margin-bottom: var(--espace-5);
+}
+
+.selecteurProjet select {
+  padding: var(--espace-2) var(--espace-3);
+  border: 1px solid var(--color-border);
+  min-height: 44px;
+  font: inherit;
+}
+
+.texteAttente {
+  color: var(--color-texte-muted);
+}
+
+.sectionPhoto {
+  border: 2px solid var(--color-ink);
+  padding: var(--espace-4);
+  margin-bottom: var(--espace-6);
+}
+
+.enteteSectionPhoto {
+  display: flex;
+  gap: var(--espace-4);
+  align-items: center;
+  margin-bottom: var(--espace-4);
+}
+
+.vignetteOriginale {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+  flex-shrink: 0;
+}
+
+.idPhoto {
+  font-weight: 600;
+  margin: 0;
+}
+
+.erreurPhoto {
+  color: var(--color-flamme-texte);
+  margin: 0;
+}
+
+.grilleConceptsGalerie {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--espace-4);
+}
+
+.carteConceptGalerie {
+  border: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.imageConceptEnveloppe {
+  position: relative;
+}
+
+.imageConceptGalerie {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: block;
+}
+
+.imagePlaceholder {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: var(--color-surface-muted);
+}
+
+.badgeSelectionnee {
+  position: absolute;
+  top: var(--espace-2);
+  right: var(--espace-2);
+  background: var(--color-vert-paiement-texte);
+  color: #fff;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px var(--espace-2);
+  font-weight: 700;
+}
+
+.infosConceptGalerie {
+  padding: var(--espace-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+}
+
+.nomConceptGalerie {
+  font-weight: 600;
+  margin: 0;
+}
+
+.codeConceptGalerie {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  background: var(--color-violet-texte);
+  color: #fff;
+  font-weight: 700;
+  font-size: 0.75rem;
+  margin-right: var(--espace-1);
+}
+
+.intentionConcept {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+}
+
+/* Même palette que StudioWorkspace.module.css (succès/avertissement/
+   neutre/danger) — ne pas diverger. */
+.verdictCANDIDAT_PREMIUM {
+  color: var(--color-vert-paiement-texte);
+  font-weight: 600;
+  margin: 0;
+}
+
+.verdictCORRECTION_CIBLEE {
+  color: var(--color-or-texte);
+  font-weight: 600;
+  margin: 0;
+}
+
+.verdictREPRISE {
+  color: var(--color-cobalt-texte);
+  font-weight: 600;
+  margin: 0;
+}
+
+.verdictREJET {
+  color: var(--color-flamme-texte);
+  font-weight: 600;
+  margin: 0;
+}
+
+.actionsConceptGalerie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-1);
+  margin-top: var(--espace-2);
+}
+
+.actionsConceptGalerie button,
+.lienExportGalerie {
+  border: 1px solid var(--color-ink);
+  background: none;
+  color: var(--color-ink);
+  padding: var(--espace-1) var(--espace-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  font-family: inherit;
+}
+
+.actionsConceptGalerie button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Superposition (zoom, avant-après, historique, régénérer, combiner) */
+.superposition {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  padding: var(--espace-4);
+}
+
+.boiteSuperposition {
+  background: var(--color-surface, #fff);
+  max-width: min(720px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  width: 100%;
+}
+
+.enteteSuperposition {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--espace-3) var(--espace-4);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  background: var(--color-surface, #fff);
+}
+
+.enteteSuperposition h3 {
+  margin: 0;
+}
+
+.boutonFermer {
+  border: none;
+  background: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--color-ink);
+}
+
+.corpsSuperposition {
+  padding: var(--espace-4);
+}
+
+.imageZoom {
+  max-width: 100%;
+  max-height: 70vh;
+  display: block;
+  margin: 0 auto;
+}
+
+.conteneurAvantApres {
+  position: relative;
+  max-width: 100%;
+}
+
+.imageAvantApresBase {
+  width: 100%;
+  display: block;
+}
+
+.imageAvantApresDessus {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.curseurAvantApres {
+  width: 100%;
+  margin-top: var(--espace-3);
+}
+
+.legendeAvantApres {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+  margin-top: var(--espace-2);
+}
+
+.listeRevisions {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+}
+
+.ligneRevision {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  padding: var(--espace-2);
+  border: 1px solid var(--color-border);
+}
+
+.ligneRevision > div {
+  flex: 1;
+}
+
+.ligneRevision p {
+  margin: 0;
+}
+
+.vignetteRevision {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.dateRevision {
+  color: var(--color-texte-muted);
+  font-size: 0.75rem;
+}
+
+.noteModal {
+  color: var(--color-texte-muted);
+  font-size: 0.8125rem;
+  margin-top: 0;
+}
+
+.formulaireRegeneration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-3);
+}
+
+.formulaireRegeneration label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  font-size: 0.875rem;
+}
+
+.caseNoirEtBlanc {
+  flex-direction: row !important;
+  align-items: center;
+  gap: var(--espace-2) !important;
+}
+
+.boutonAppliquer {
+  margin-top: var(--espace-4);
+  background: var(--color-violet-texte);
+  color: #fff;
+  border: none;
+  padding: var(--espace-2) var(--espace-4);
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.boutonAppliquer:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.listeCombiner {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-2);
+  margin: 0;
+  padding: 0;
+}
+
+.optionCombiner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  border: 1px solid var(--color-border);
+  background: none;
+  padding: var(--espace-2);
+  cursor: pointer;
+  font: inherit;
+  color: var(--color-ink);
+  text-align: left;
+}
+
+.optionCombiner:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.vignetteCombiner {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  flex-shrink: 0;
+}

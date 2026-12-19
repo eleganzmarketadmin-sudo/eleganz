@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SiteHeader } from "../components/SiteHeader";
 import { Footer } from "../components/Footer";
-import { StudioWorkspace } from "../components/studio/StudioWorkspace";
+import { StudioShell } from "../components/studio/StudioShell";
 import { studioApi, uploaderFichierDirect, resoudreJetonStudio } from "../lib/studio-client";
 import { useLocale } from "../lib/i18n/LocaleContext";
 import styles from "./page.module.css";
@@ -49,7 +49,7 @@ export default function StudioIndependantPage() {
         )}
 
         {connecte === true && (
-          <StudioWorkspace
+          <StudioShell
             apiBase="/studio"
             fetcher={studioApi}
             uploaderFichier={uploaderFichierDirect}

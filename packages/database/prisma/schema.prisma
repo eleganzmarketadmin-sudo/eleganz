@@ -4587,6 +4587,10 @@ enum StudioConceptCode {
   A
   B
   C
+  // Variante combinée ou régénérée librement (19 déc. 2026, §11 :
+  // "combiner décor et lumière") — jamais garantie unique par photo,
+  // contrairement à A/B/C qui restent le triptyque initial fixe.
+  EXTRA
 }
 
 model StudioProject {
@@ -4688,6 +4692,12 @@ model StudioConcept {
   // blocage reste visible et vérifiable même si quelqu'un modifie les
   // critères ensuite.
   qualiteDefautCritique  Boolean   @default(false)
+  // "Sélection" (19 déc. 2026, §11 : commande "sélection" sur la carte de
+  // chaque photo) — marque la variante retenue par l'utilisateur pour
+  // cette photo ; purement déclaratif, ne bloque ni n'efface rien d'autre.
+  // Plusieurs concepts peuvent être sélectionnés pour la même photo (ex.
+  // une A/B/C ET une variante combinée) : pas de contrainte d'unicité.
+  selectionnee Boolean @default(false)
   qualiteValideeParUserId String?
   qualiteValideePar      User?     @relation("StudioConceptQualiteValidateur", fields: [qualiteValideeParUserId], references: [id])
   qualiteValideeAt       DateTime?
@@ -4696,8 +4706,56 @@ model StudioConcept {
   updatedAt DateTime @updatedAt
 
   affinityBridgeJobs AffinityBridgeJob[]
+  // Historique de versions (19 déc. 2026, §11 : "revenir à une version" /
+  // "régénérer une seule variante") — voir StudioConceptRevision ci-dessous.
+  // Chaque régénération, combinaison ou restauration ARCHIVE l'état actuel
+  // du concept ici avant de le remplacer ; les champs ci-dessus
+  // (previewUrl/exportUrl/qualite*...) restent TOUJOURS l'état courant, les
+  // révisions ne sont que l'historique.
+  revisions StudioConceptRevision[]
 
-  @@unique([photoId, code])
+  // Retiré le 19 déc. 2026 : @@unique([photoId, code]) limitait chaque photo
+  // à exactement une A, une B, une C et RIEN d'autre — incompatible avec les
+  // variantes combinées (code EXTRA, voir StudioConceptCode) qui peuvent se
+  // multiplier librement sur une même photo. L'invariant "une A, une B, une
+  // C à la création" reste garanti par studio-processing.service.ts
+  // (jamais recréé par un autre chemin), pas par une contrainte de base.
+  @@index([photoId])
+}
+
+// Historique de versions d'un concept — §11 du cahier des charges :
+// "revenir à une version", "régénérer une seule variante". Une ligne par
+// état PASSÉ (jamais l'état courant, qui reste sur StudioConcept lui-même) ;
+// `origine` trace pourquoi cette version a existé, jamais une simple
+// horodatation muette.
+model StudioConceptRevision {
+  id        String        @id @default(uuid())
+  conceptId String
+  concept   StudioConcept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  // Croissant par concept (1, 2, 3...) — calculé à l'écriture à partir du
+  // nombre de révisions déjà archivées pour ce concept, jamais fourni par
+  // le client.
+  numero Int
+
+  // "regeneration_parametree" | "combinaison" | "restauration" — jamais une
+  // valeur libre non documentée, voir studio.service.ts pour la liste
+  // fermée utilisée à l'écriture.
+  origine    String
+  recette    String?
+  parametres Json?
+
+  previewUrl String?
+  previewKey String?
+  exportUrl  String?
+  exportKey  String?
+
+  qualiteCriteres Json?
+  qualiteTotal    Int?
+  qualiteVerdict  StudioQualiteVerdict?
+
+  createdAt DateTime @default(now())
+
+  @@unique([conceptId, numero])
 }
 
 enum StudioQualiteVerdict {

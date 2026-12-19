@@ -13,18 +13,22 @@ import styles from "./StudioWorkspace.module.css";
  * (voir studio.service.ts côté API pour la raison des deux accès).
  */
 
-interface ErreurApi extends Error {
+// Types exportés (19 déc. 2026) : réutilisés tels quels par
+// GalerieValidation.tsx (espace de travail "Galerie / Validation", §11 du
+// cahier des charges) pour éviter deux définitions qui pourraient diverger
+// de ce que renvoie réellement l'API.
+export interface ErreurApi extends Error {
   statusCode?: number;
 }
 
-interface ProjetResume {
+export interface ProjetResume {
   id: string;
   nom: string;
   createdAt: string;
   _count?: { photos: number };
 }
 
-interface Diagnostic {
+export interface Diagnostic {
   largeur: number;
   hauteur: number;
   format: string;
@@ -39,7 +43,7 @@ interface Diagnostic {
 // étape 5 "Qualité") — voir qualite.ts côté API pour la liste fermée des
 // 10 critères (CRITERES_QUALITE) ; ce type miroir ne redéfinit rien, il
 // reflète seulement ce que le serveur renvoie.
-interface CritereQualite {
+export interface CritereQualite {
   cle: string;
   libelle: string;
   pointsMax: number;
@@ -48,23 +52,30 @@ interface CritereQualite {
   commentaire: string | null;
 }
 
-type VerdictQualite = "CANDIDAT_PREMIUM" | "CORRECTION_CIBLEE" | "REPRISE" | "REJET";
+export type VerdictQualite = "CANDIDAT_PREMIUM" | "CORRECTION_CIBLEE" | "REPRISE" | "REJET";
 
-interface Concept {
+export interface Concept {
   id: string;
-  code: "A" | "B" | "C";
+  // "EXTRA" ajouté le 19 déc. 2026 (§11 : "combiner") — variante combinée
+  // ou régénérée librement, voir studio.service.ts::combinerConcepts côté
+  // API ; jamais garantie unique par photo contrairement à A/B/C.
+  code: "A" | "B" | "C" | "EXTRA";
   nom: string;
   intention: string;
   recette: string;
+  parametres?: Record<string, unknown>;
   previewUrl: string | null;
   exportUrl: string | null;
   qualiteCriteres: CritereQualite[] | null;
   qualiteTotal: number | null;
   qualiteVerdict: VerdictQualite | null;
   qualiteDefautCritique: boolean;
+  // "Sélection" (19 déc. 2026, §11) — purement déclaratif côté serveur, voir
+  // studio.service.ts::definirSelectionConcept.
+  selectionnee?: boolean;
 }
 
-interface Photo {
+export interface Photo {
   id: string;
   originalUrl: string;
   statut: "IMPORTEE" | "ANALYSEE" | "EN_PRODUCTION" | "PRETE" | "ECHEC";
@@ -108,11 +119,11 @@ const RECETTES_AFFINITY_UI: { scriptId: string; labelKey: string; besoinConsigne
   { scriptId: "selection-sujet-v1", labelKey: "studio_affinitySelectionSujet", besoinConsigne: false },
 ];
 
-interface ProjetDetail extends ProjetResume {
+export interface ProjetDetail extends ProjetResume {
   photos: Photo[];
 }
 
-interface Fetcher {
+export interface Fetcher {
   get<T>(path: string): Promise<T>;
   post<T>(path: string, body?: unknown): Promise<T>;
 }

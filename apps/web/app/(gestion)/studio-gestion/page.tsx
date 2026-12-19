@@ -1,7 +1,7 @@
 "use client";
 
 import { ProtectedGestionPage } from "../../components/ProtectedGestionPage";
-import { StudioWorkspace } from "../../components/studio/StudioWorkspace";
+import { StudioShell } from "../../components/studio/StudioShell";
 import { useShop } from "../../lib/shop-context";
 import { api, getToken } from "../../lib/api";
 import { useLocale } from "../../lib/i18n/LocaleContext";
@@ -36,7 +36,7 @@ function StudioGestionContenu() {
   return (
     <div className={styles.page}>
       <h1 className={styles.titre}>{t("nav_studioCreatif")}</h1>
-      <StudioWorkspace
+      <StudioShell
         apiBase={`/shops/${currentShop.id}/studio`}
         fetcher={api}
         uploaderFichier={uploaderDirect}

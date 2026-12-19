@@ -1,0 +1,86 @@
+.coquille {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) 1fr;
+  gap: var(--espace-5);
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .coquille {
+    grid-template-columns: 1fr;
+  }
+}
+
+.barreLaterale {
+  border: 2px solid var(--color-ink);
+  padding: var(--espace-4);
+  position: sticky;
+  top: var(--espace-4);
+}
+
+.etiquetteBarre {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-texte-muted);
+  margin: 0 0 var(--espace-3);
+}
+
+.listeMenus {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-1);
+  margin: 0;
+  padding: 0;
+}
+
+.itemMenu {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  background: none;
+  border: 1px solid transparent;
+  padding: var(--espace-2) var(--espace-3);
+  cursor: pointer;
+  font: inherit;
+  color: var(--color-ink);
+  text-align: left;
+}
+
+.itemMenu:hover {
+  border-color: var(--color-border);
+}
+
+.itemMenuActif {
+  border-color: var(--color-violet-texte);
+  border-width: 2px;
+  font-weight: 600;
+}
+
+.badgeBientot {
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-texte-muted);
+}
+
+.contenu {
+  min-height: 300px;
+}
+
+.bientotDisponible {
+  border: 1px dashed var(--color-border);
+  padding: var(--espace-5);
+  max-width: 60ch;
+}
+
+.bientotDisponible h2 {
+  margin-top: 0;
+}
+
+.bientotDisponible p {
+  color: var(--color-texte-muted);
+}
