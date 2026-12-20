@@ -447,6 +447,11 @@ const fr: Dictionnaire = {
   studio_reessaiEnCours: "Nouvelle tentative…",
   studio_echecNonRecuperable:
     "Cette photo ne peut pas être traitée en l'état (résolution trop élevée ou fichier illisible) — réessayer ne changera rien. Réduisez sa résolution ou corrigez le fichier, puis réimportez-le.",
+  studio_supprimerPhoto: "Retirer cette photo",
+  studio_confirmerSuppressionPhoto: "Supprimer définitivement cette photo et ses concepts ?",
+  studio_suppressionEnCours: "Suppression…",
+  studio_confirmerOui: "Oui, supprimer",
+  studio_annuler: "Annuler",
   studio_diagDimensions: "Dimensions",
   studio_diagExposition: "Exposition mesurée",
   studio_diagContraste: "Contraste mesuré",
@@ -3654,6 +3659,11 @@ const en: Dictionnaire = {
   studio_reessaiEnCours: "Retrying…",
   studio_echecNonRecuperable:
     "This photo can't be processed as-is (resolution too high, or an unreadable file) — retrying won't change the outcome. Reduce its resolution or fix the file, then re-import it.",
+  studio_supprimerPhoto: "Remove this photo",
+  studio_confirmerSuppressionPhoto: "Permanently delete this photo and its concepts?",
+  studio_suppressionEnCours: "Deleting…",
+  studio_confirmerOui: "Yes, delete",
+  studio_annuler: "Cancel",
   studio_diagDimensions: "Dimensions",
   studio_diagExposition: "Measured exposure",
   studio_diagContraste: "Measured contrast",

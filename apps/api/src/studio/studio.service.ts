@@ -238,6 +238,35 @@ export class StudioService {
     });
   }
 
+  /**
+   * Retrait d'une photo (20 déc. 2026, signalement : "aucune option pour le
+   * retrait encore moins la suppression des images chargées ou dans
+   * galerie" — jusqu'ici aucune route ne permettait de sortir une photo
+   * importée par erreur, en double, ou simplement non retenue, de la
+   * galerie d'un projet). Suppression définitive de l'enregistrement
+   * StudioPhoto : le schéma cascade déjà proprement vers StudioConcept
+   * (→ StudioConceptRevision), AffinityBridgeJob et
+   * StudioMessageDirecteur (onDelete: Cascade sur les trois, voir
+   * schema.prisma) — rien d'orphelin ne reste en base.
+   *
+   * Limite connue et assumée : le fichier original et les exports déjà
+   * générés restent sur le stockage objet (R2) — StorageService n'expose
+   * aujourd'hui aucune suppression d'objet, sur aucun module de la
+   * plateforme (jamais ajoutée nulle part ailleurs non plus) ; en ajouter
+   * une uniquement ici, à la hâte, risquerait de supprimer un fichier
+   * encore référencé ailleurs (ex. export déjà partagé) sans la revue que
+   * mérite une suppression de stockage. Retirer la photo de la galerie
+   * (ce que demande le signalement) ne nécessite pas d'attendre ce travail
+   * séparé.
+   */
+  async supprimerPhoto(userId: string, photoId: string, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({ where: { id: photoId }, include: { project: true } });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+    await this.prisma.studioPhoto.delete({ where: { id: photoId } });
+    return { id: photoId };
+  }
+
   // ─────────────────────────────────────────────────────────────────────
   // Grille qualité à 100 points (19 déc. 2026, étape 5 "Qualité", §13 du
   // cahier des charges). Les 2 critères automatiques (nettete_details,

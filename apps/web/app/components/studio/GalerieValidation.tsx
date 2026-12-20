@@ -183,6 +183,13 @@ function SectionPhotoGalerie({
   const { t } = useLocale();
   const [reessaiEnCours, setReessaiEnCours] = useState(false);
   const [erreurReessai, setErreurReessai] = useState<string | null>(null);
+  // Retrait d'une photo (20 déc. 2026, signalement "aucune option pour le
+  // retrait... des images chargées ou dans galerie") — révélation en deux
+  // temps (bouton discret → confirmation), même convention que
+  // SupprimerCompte.tsx, jamais un `confirm()` natif.
+  const [suppressionDemandee, setSuppressionDemandee] = useState(false);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
+  const [erreurSuppression, setErreurSuppression] = useState<string | null>(null);
 
   async function reessayer() {
     setReessaiEnCours(true);
@@ -197,6 +204,18 @@ function SectionPhotoGalerie({
     }
   }
 
+  async function supprimer() {
+    setSuppressionEnCours(true);
+    setErreurSuppression(null);
+    try {
+      await fetcher.delete(`${apiBase}/photos/${photo.id}`);
+      onChange();
+    } catch (e) {
+      setErreurSuppression((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+      setSuppressionEnCours(false);
+    }
+  }
+
   return (
     <section className={styles.sectionPhoto}>
       <div className={styles.enteteSectionPhoto}>
@@ -205,6 +224,22 @@ function SectionPhotoGalerie({
           <p className={styles.idPhoto}>
             {t("studio_photoId")} {photo.id.slice(0, 8)}
           </p>
+          {!suppressionDemandee ? (
+            <button type="button" className={styles.lienSuppression} onClick={() => setSuppressionDemandee(true)}>
+              {t("studio_supprimerPhoto")}
+            </button>
+          ) : (
+            <p className={styles.confirmationSuppression}>
+              {t("studio_confirmerSuppressionPhoto")}{" "}
+              <button type="button" className={styles.lienSuppression} disabled={suppressionEnCours} onClick={supprimer}>
+                {suppressionEnCours ? t("studio_suppressionEnCours") : t("studio_confirmerOui")}
+              </button>{" "}
+              <button type="button" className={styles.lienAnnuler} onClick={() => setSuppressionDemandee(false)}>
+                {t("studio_annuler")}
+              </button>
+            </p>
+          )}
+          {erreurSuppression && <p className={styles.erreurPhoto}>{erreurSuppression}</p>}
           {photo.statut === "ECHEC" && (
             <>
               <p className={styles.erreurPhoto}>

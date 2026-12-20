@@ -131,6 +131,9 @@ export interface Fetcher {
   // (voir ExportParametres.tsx). Les deux clients concrets (studio-client.ts
   // pour l'accès indépendant, api.ts pour l'accès boutique) l'exposent déjà.
   patch<T>(path: string, body?: unknown): Promise<T>;
+  // Retrait d'une photo (20 déc. 2026) — les deux clients concrets
+  // l'exposent déjà (studioApi.delete, api.delete).
+  delete<T>(path: string): Promise<T>;
 }
 
 export function StudioWorkspace({
@@ -423,6 +426,7 @@ function PhotoCard({
               </button>
             </>
           )}
+          <BlocSuppressionPhoto photo={photo} apiBase={apiBase} fetcher={fetcher} onChange={onChange} />
         </div>
       </div>
     );
@@ -481,7 +485,66 @@ function PhotoCard({
       </div>
 
       <PontAffinity photo={photo} apiBase={apiBase} fetcher={fetcher} uploaderFichier={uploaderFichier} />
+      <BlocSuppressionPhoto photo={photo} apiBase={apiBase} fetcher={fetcher} onChange={onChange} />
     </div>
+  );
+}
+
+/**
+ * Retrait d'une photo (20 déc. 2026, signalement "aucune option pour le
+ * retrait... des images chargées ou dans galerie") — partagé entre les deux
+ * branches de PhotoCard (ECHEC et normale) puisqu'une photo doit pouvoir
+ * être retirée quel que soit son statut. Révélation en deux temps (bouton
+ * discret → confirmation), même convention que SupprimerCompte.tsx/
+ * GalerieValidation.tsx, jamais un `confirm()` natif.
+ */
+function BlocSuppressionPhoto({
+  photo,
+  apiBase,
+  fetcher,
+  onChange,
+}: {
+  photo: Photo;
+  apiBase: string;
+  fetcher: Fetcher;
+  onChange: () => void;
+}) {
+  const { t } = useLocale();
+  const [suppressionDemandee, setSuppressionDemandee] = useState(false);
+  const [suppressionEnCours, setSuppressionEnCours] = useState(false);
+  const [erreurSuppression, setErreurSuppression] = useState<string | null>(null);
+
+  async function supprimer() {
+    setSuppressionEnCours(true);
+    setErreurSuppression(null);
+    try {
+      await fetcher.delete(`${apiBase}/photos/${photo.id}`);
+      onChange();
+    } catch (e) {
+      setErreurSuppression((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+      setSuppressionEnCours(false);
+    }
+  }
+
+  if (!suppressionDemandee) {
+    return (
+      <button type="button" className={styles.lienSuppression} onClick={() => setSuppressionDemandee(true)}>
+        {t("studio_supprimerPhoto")}
+      </button>
+    );
+  }
+
+  return (
+    <p className={styles.confirmationSuppression}>
+      {t("studio_confirmerSuppressionPhoto")}{" "}
+      <button type="button" className={styles.lienSuppression} disabled={suppressionEnCours} onClick={supprimer}>
+        {suppressionEnCours ? t("studio_suppressionEnCours") : t("studio_confirmerOui")}
+      </button>{" "}
+      <button type="button" className={styles.lienAnnuler} onClick={() => setSuppressionDemandee(false)}>
+        {t("studio_annuler")}
+      </button>
+      {erreurSuppression && <span className={styles.erreurSuppressionInline}> — {erreurSuppression}</span>}
+    </p>
   );
 }
 

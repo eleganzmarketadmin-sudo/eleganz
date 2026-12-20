@@ -87,6 +87,8 @@ export const studioApi = {
   get: <T>(path: string) => requeteStudio<T>(path, { method: "GET" }),
   post: <T>(path: string, body?: unknown) => requeteStudio<T>(path, { method: "POST", body }),
   patch: <T>(path: string, body?: unknown) => requeteStudio<T>(path, { method: "PATCH", body }),
+  // Retrait d'une photo (20 déc. 2026) — voir studio.service.ts::supprimerPhoto.
+  delete: <T>(path: string) => requeteStudio<T>(path, { method: "DELETE" }),
 };
 
 /**

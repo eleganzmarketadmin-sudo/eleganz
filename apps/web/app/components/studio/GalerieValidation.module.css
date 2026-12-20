@@ -64,6 +64,40 @@
   margin: 0;
 }
 
+/* Retrait d'une photo (20 déc. 2026) — même convention que .lienDanger dans
+   SupprimerCompte.module.css : lien discret plutôt qu'un bouton plein,
+   jamais un `confirm()` natif (révélation en deux temps ci-dessous). */
+.lienSuppression {
+  background: none;
+  border: none;
+  color: var(--color-flamme-texte);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 0;
+  margin-top: var(--espace-1);
+}
+
+.lienSuppression:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.confirmationSuppression {
+  font-size: 0.875rem;
+  margin: var(--espace-1) 0 0;
+}
+
+.lienAnnuler {
+  background: none;
+  border: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 0;
+}
+
 /* Bouton "Réessayer" (20 déc. 2026, cf. studio.service.ts::reessayerPhoto) —
    accent du module Studio (--color-violet-texte, aliasé à l'or doré dans la
    coquille immersive, voir StudioShell.module.css), jamais d'angle arrondi

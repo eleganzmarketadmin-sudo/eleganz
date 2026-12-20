@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
 import { IsIn, IsString } from "class-validator";
 import { StaffRole } from "@eleganz/database";
 import { JwtAuthGuard } from "../auth/jwt-auth.guard";
@@ -87,6 +87,13 @@ export class StudioController {
   @Post("photos/:photoId/reessayer")
   reessayerPhoto(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
     return this.studioService.reessayerPhoto(user.id, photoId);
+  }
+
+  // Retrait d'une photo de la galerie (§4/§12) — voir
+  // studio.service.ts::supprimerPhoto.
+  @Delete("photos/:photoId")
+  supprimerPhoto(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
+    return this.studioService.supprimerPhoto(user.id, photoId);
   }
 
   // Grille qualité à 100 points (§13 du cahier des charges, étape 5
@@ -399,6 +406,15 @@ export class ShopStudioController {
     @Param("photoId") photoId: string,
   ) {
     return this.studioService.reessayerPhoto(user.id, photoId, shopId);
+  }
+
+  @Delete("photos/:photoId")
+  supprimerPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+  ) {
+    return this.studioService.supprimerPhoto(user.id, photoId, shopId);
   }
 
   @Post("concepts/:conceptId/qualite")

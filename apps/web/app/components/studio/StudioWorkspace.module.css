@@ -222,6 +222,43 @@
   cursor: default;
 }
 
+/* Retrait d'une photo (20 déc. 2026) — même convention que
+   GalerieValidation.module.css::lienSuppression. */
+.lienSuppression {
+  background: none;
+  border: none;
+  color: var(--color-flamme-texte);
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 0;
+  margin-top: var(--espace-1);
+}
+
+.lienSuppression:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.confirmationSuppression {
+  font-size: 0.875rem;
+  margin: var(--espace-1) 0 0;
+}
+
+.lienAnnuler {
+  background: none;
+  border: none;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font-size: 0.875rem;
+  padding: 0;
+}
+
+.erreurSuppressionInline {
+  color: var(--color-flamme-texte);
+}
+
 .grilleConcepts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
