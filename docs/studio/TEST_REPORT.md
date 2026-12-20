@@ -1,5 +1,16 @@
 # Rapport de test — Studio Créatif IA
 
+> **Mise à jour du 19 décembre 2026** : un audit indépendant complet,
+> commandé explicitement par le propriétaire (« AUDIT FINAL ET RECETTE DE
+> L'APPLICATION »), a depuis testé l'application en conditions réelles
+> (compte réel, corpus de 10 photos, contre la production). Il a trouvé et
+> corrigé un bug critique qui rendait tout traitement d'image impossible en
+> production, puis a confirmé en direct qu'un lot de 10 photos produit bien
+> 30 créations. Ce nouvel audit **remplace** plusieurs constats « non vérifié »
+> ci-dessous, désormais obsolètes. Voir **`AUDIT_INDEPENDANT_20261219.md`**
+> pour le rapport complet et à jour — ce document-ci est conservé tel quel
+> comme trace historique de l'état avant cet audit.
+
 Conformément au cahier des charges (« Ne déclare pas la version opérationnelle
 avant démonstration sur la machine réelle et exposition des limites »), ce
 document distingue strictement ce qui a été **réellement vérifié** de ce qui
