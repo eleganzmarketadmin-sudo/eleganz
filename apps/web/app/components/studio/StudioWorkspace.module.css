@@ -199,6 +199,29 @@
   flex: 1;
 }
 
+/* Bouton "Réessayer" (20 déc. 2026, cf. studio.service.ts::reessayerPhoto) —
+   même traitement que GalerieValidation.module.css::boutonReessayer. */
+.boutonReessayer {
+  margin-top: var(--espace-2);
+  border: 1.5px solid var(--color-violet-texte);
+  background: none;
+  color: var(--color-violet-texte);
+  font: inherit;
+  font-weight: 600;
+  padding: var(--espace-1) var(--espace-3);
+  cursor: pointer;
+}
+
+.boutonReessayer:hover:not(:disabled) {
+  background: var(--color-violet-texte);
+  color: var(--color-surface);
+}
+
+.boutonReessayer:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .grilleConcepts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

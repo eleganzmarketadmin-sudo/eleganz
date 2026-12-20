@@ -82,6 +82,13 @@ export class StudioController {
     return this.studioService.obtenirPhoto(user.id, photoId);
   }
 
+  // "Gestion des erreurs" / "reprise après interruption" (§4, §12 du cahier
+  // des charges) — voir studio.service.ts::reessayerPhoto.
+  @Post("photos/:photoId/reessayer")
+  reessayerPhoto(@CurrentUser() user: AuthenticatedUser, @Param("photoId") photoId: string) {
+    return this.studioService.reessayerPhoto(user.id, photoId);
+  }
+
   // Grille qualité à 100 points (§13 du cahier des charges, étape 5
   // "Qualité") — voir studio.service.ts::soumettreQualiteConcept.
   @Post("concepts/:conceptId/qualite")
@@ -383,6 +390,15 @@ export class ShopStudioController {
     @Param("photoId") photoId: string,
   ) {
     return this.studioService.obtenirPhoto(user.id, photoId, shopId);
+  }
+
+  @Post("photos/:photoId/reessayer")
+  reessayerPhoto(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("shopId") shopId: string,
+    @Param("photoId") photoId: string,
+  ) {
+    return this.studioService.reessayerPhoto(user.id, photoId, shopId);
   }
 
   @Post("concepts/:conceptId/qualite")

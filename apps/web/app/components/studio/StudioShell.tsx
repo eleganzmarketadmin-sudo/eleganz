@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import { StudioWorkspace, type Fetcher } from "./StudioWorkspace";
 import { GalerieValidation } from "./GalerieValidation";
@@ -9,16 +10,17 @@ import { ProductionQualite } from "./ProductionQualite";
 import { ExportParametres } from "./ExportParametres";
 import { Bibliotheque } from "./Bibliotheque";
 import { DesignCollections } from "./DesignCollections";
+import { IconeDiaphragme, ICONES_MENU } from "./IconesStudio";
 import styles from "./StudioShell.module.css";
 
 /**
  * Coquille de navigation du Studio Créatif IA — §11 du cahier des charges
- * ("Expérience utilisateur et menus prioritaires", 19 déc. 2026, suite à la
- * "MISSION CORRECTIVE" du propriétaire : "une interface minimaliste
- * d'importation de photographies" n'est PAS le logiciel attendu). Le §11
- * liste exactement 8 menus ; cette coquille les affiche TOUS — jamais un
- * menu caché ou supprimé — mais seuls sept sont profonds à ce stade
- * (séquencement "profondeur d'abord" choisi par le propriétaire) :
+ * ELEGANZ Creative Studio AI (19 déc. 2026, suite à la "MISSION CORRECTIVE"
+ * du propriétaire : "une interface minimaliste d'importation de
+ * photographies" n'est PAS le logiciel attendu). Le §11 liste exactement
+ * 8 menus ; cette coquille les affiche TOUS — jamais un menu caché ou
+ * supprimé — mais seuls sept sont profonds à ce stade (séquencement
+ * "profondeur d'abord" choisi par le propriétaire) :
  *
  *   - Studio créatif       → StudioWorkspace.tsx (inchangé, fonctionne déjà)
  *   - Galerie / Validation → GalerieValidation.tsx (19 déc. 2026)
@@ -56,6 +58,20 @@ import styles from "./StudioShell.module.css";
  * Limite connue et assumée de cette étape : chaque espace profond garde
  * SON PROPRE sélecteur de projet (pas d'état de projet partagé entre
  * menus) — voir le commentaire dans GalerieValidation.tsx.
+ *
+ * Refonte visuelle (20 déc. 2026, retour propriétaire — capture d'écran
+ * jointe d'une maquette de référence, "je veux un rendu et présentation
+ * semblable... et les couleurs") : bloc de marque "ELEGANZ CREATIVE STUDIO
+ * AI", icônes par menu, accent doré sur fond sombre — voir
+ * StudioShell.module.css pour le détail des jetons. `immersif` distingue
+ * les deux points d'entrée qui partagent ce même composant (voir
+ * studio.service.ts pour le double accès indépendant/boutique) : l'accès
+ * indépendant (apps/web/app/studio/page.tsx) affiche le bloc de marque et
+ * le lien de retour, puisqu'il porte TOUT le chrome de la page ; l'accès
+ * intégré boutique (studio-gestion/page.tsx) vit DÉJÀ à l'intérieur de la
+ * coquille Gestion (son propre bandeau "ELEGANZ Gestion", sa propre
+ * navigation) — y afficher une deuxième marque et un deuxième lien de
+ * retour serait un doublon confus, jamais démontré nécessaire, donc omis.
  */
 
 type MenuId =
@@ -84,29 +100,55 @@ export function StudioShell(props: {
   fetcher: Fetcher;
   uploaderFichier: (uploadUrl: string, fichier: File) => Promise<void>;
   obtenirJeton: () => string | null;
+  immersif?: boolean;
 }) {
   const { t } = useLocale();
   const [menuActif, setMenuActif] = useState<MenuId>("studio_creatif");
   const menuCourant = MENUS.find((m) => m.id === menuActif)!;
+  const immersif = props.immersif ?? true;
 
   return (
-    <div className={styles.coquille}>
+    <div className={`${styles.coquille} ${immersif ? styles.coquilleImmersive : ""}`}>
       <nav className={styles.barreLaterale} aria-label={t("studio_navigationPrincipale")}>
-        <p className={styles.etiquetteBarre}>{t("studio_titreApplication")}</p>
+        {immersif && (
+          <Link href="/" className={styles.marque}>
+            <span className={styles.pastilleMarque} aria-hidden="true">
+              <IconeDiaphragme />
+            </span>
+            <span>
+              <span className={styles.nomMarque}>ELEGANZ</span>
+              <span className={styles.sousNomMarque}>{t("studio_titreApplication").toUpperCase()}</span>
+            </span>
+          </Link>
+        )}
+        {!immersif && <p className={styles.etiquetteBarre}>{t("studio_titreApplication")}</p>}
+
         <ul className={styles.listeMenus}>
-          {MENUS.map((m) => (
-            <li key={m.id}>
-              <button
-                type="button"
-                className={`${styles.itemMenu} ${menuActif === m.id ? styles.itemMenuActif : ""}`}
-                onClick={() => setMenuActif(m.id)}
-              >
-                <span>{t(m.labelKey)}</span>
-                {!m.disponible && <span className={styles.badgeBientot}>{t("studio_badgeBientotDisponible")}</span>}
-              </button>
-            </li>
-          ))}
+          {MENUS.map((m) => {
+            const Icone = ICONES_MENU[m.id];
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  className={`${styles.itemMenu} ${menuActif === m.id ? styles.itemMenuActif : ""}`}
+                  onClick={() => setMenuActif(m.id)}
+                >
+                  {Icone && <Icone className={styles.iconeMenu} />}
+                  <span className={styles.libelleMenu}>
+                    <span>{t(m.labelKey)}</span>
+                    {!m.disponible && <span className={styles.badgeBientot}>{t("studio_badgeBientotDisponible")}</span>}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
+
+        {immersif && (
+          <Link href="/" className={styles.retourSite}>
+            {t("studio_retourSite")}
+          </Link>
+        )}
       </nav>
 
       <div className={styles.contenu}>

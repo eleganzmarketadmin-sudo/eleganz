@@ -64,6 +64,31 @@
   margin: 0;
 }
 
+/* Bouton "Réessayer" (20 déc. 2026, cf. studio.service.ts::reessayerPhoto) —
+   accent du module Studio (--color-violet-texte, aliasé à l'or doré dans la
+   coquille immersive, voir StudioShell.module.css), jamais d'angle arrondi
+   (système ELEGANZ, --rayon: 0px). */
+.boutonReessayer {
+  margin-top: var(--espace-2);
+  border: 1.5px solid var(--color-violet-texte);
+  background: none;
+  color: var(--color-violet-texte);
+  font: inherit;
+  font-weight: 600;
+  padding: var(--espace-1) var(--espace-3);
+  cursor: pointer;
+}
+
+.boutonReessayer:hover:not(:disabled) {
+  background: var(--color-violet-texte);
+  color: var(--color-surface);
+}
+
+.boutonReessayer:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
 .grilleConceptsGalerie {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

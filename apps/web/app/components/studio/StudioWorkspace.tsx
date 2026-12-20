@@ -352,7 +352,14 @@ export function StudioWorkspace({
 
             <div className={styles.listePhotos}>
               {projetActif.photos.map((photo) => (
-                <PhotoCard key={photo.id} photo={photo} apiBase={apiBase} fetcher={fetcher} uploaderFichier={uploaderFichier} />
+                <PhotoCard
+                  key={photo.id}
+                  photo={photo}
+                  apiBase={apiBase}
+                  fetcher={fetcher}
+                  uploaderFichier={uploaderFichier}
+                  onChange={() => ouvrirProjet(projetActif.id)}
+                />
               ))}
             </div>
           </>
@@ -368,13 +375,30 @@ function PhotoCard({
   apiBase,
   fetcher,
   uploaderFichier,
+  onChange,
 }: {
   photo: Photo;
   apiBase: string;
   fetcher: Fetcher;
   uploaderFichier: (uploadUrl: string, fichier: File) => Promise<void>;
+  onChange: () => void;
 }) {
   const { t } = useLocale();
+  const [reessaiEnCours, setReessaiEnCours] = useState(false);
+  const [erreurReessai, setErreurReessai] = useState<string | null>(null);
+
+  async function reessayer() {
+    setReessaiEnCours(true);
+    setErreurReessai(null);
+    try {
+      await fetcher.post(`${apiBase}/photos/${photo.id}/reessayer`);
+      onChange();
+    } catch (e) {
+      setErreurReessai((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    } finally {
+      setReessaiEnCours(false);
+    }
+  }
 
   if (photo.statut === "ECHEC") {
     return (
@@ -383,6 +407,15 @@ function PhotoCard({
         <div className={styles.blocEchec}>
           <strong>{t("studio_echecTraitement")}</strong>
           <p>{photo.erreur}</p>
+          {erreurReessai && <p>{erreurReessai}</p>}
+          <button
+            type="button"
+            className={styles.boutonReessayer}
+            disabled={reessaiEnCours}
+            onClick={reessayer}
+          >
+            {reessaiEnCours ? t("studio_reessaiEnCours") : t("studio_actionReessayer")}
+          </button>
         </div>
       </div>
     );

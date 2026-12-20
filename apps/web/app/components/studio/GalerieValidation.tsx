@@ -180,6 +180,22 @@ function SectionPhotoGalerie({
   onChange: () => void;
 }) {
   const { t } = useLocale();
+  const [reessaiEnCours, setReessaiEnCours] = useState(false);
+  const [erreurReessai, setErreurReessai] = useState<string | null>(null);
+
+  async function reessayer() {
+    setReessaiEnCours(true);
+    setErreurReessai(null);
+    try {
+      await fetcher.post(`${apiBase}/photos/${photo.id}/reessayer`);
+      onChange();
+    } catch (e) {
+      setErreurReessai((e as ErreurApi).message ?? t("studio_erreurGenerique"));
+    } finally {
+      setReessaiEnCours(false);
+    }
+  }
+
   return (
     <section className={styles.sectionPhoto}>
       <div className={styles.enteteSectionPhoto}>
@@ -188,29 +204,45 @@ function SectionPhotoGalerie({
           <p className={styles.idPhoto}>
             {t("studio_photoId")} {photo.id.slice(0, 8)}
           </p>
-          {photo.erreur && <p className={styles.erreurPhoto}>{photo.erreur}</p>}
+          {photo.statut === "ECHEC" && (
+            <>
+              <p className={styles.erreurPhoto}>
+                <strong>{t("studio_echecTraitement")}</strong> — {photo.erreur}
+              </p>
+              {erreurReessai && <p className={styles.erreurPhoto}>{erreurReessai}</p>}
+              <button
+                type="button"
+                className={styles.boutonReessayer}
+                disabled={reessaiEnCours}
+                onClick={reessayer}
+              >
+                {reessaiEnCours ? t("studio_reessaiEnCours") : t("studio_actionReessayer")}
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {photo.concepts.length === 0 ? (
-        <p className={styles.texteAttente}>
-          {photo.statut === "IMPORTEE" ? t("studio_enFileAttente") : t("studio_traitementEnCours")}
-        </p>
-      ) : (
-        <div className={styles.grilleConceptsGalerie}>
-          {photo.concepts.map((concept) => (
-            <CarteConceptGalerie
-              key={concept.id}
-              photo={photo}
-              concept={concept}
-              siblings={photo.concepts.filter((c) => c.id !== concept.id)}
-              apiBase={apiBase}
-              fetcher={fetcher}
-              onChange={onChange}
-            />
-          ))}
-        </div>
-      )}
+      {photo.statut !== "ECHEC" &&
+        (photo.concepts.length === 0 ? (
+          <p className={styles.texteAttente}>
+            {photo.statut === "IMPORTEE" ? t("studio_enFileAttente") : t("studio_traitementEnCours")}
+          </p>
+        ) : (
+          <div className={styles.grilleConceptsGalerie}>
+            {photo.concepts.map((concept) => (
+              <CarteConceptGalerie
+                key={concept.id}
+                photo={photo}
+                concept={concept}
+                siblings={photo.concepts.filter((c) => c.id !== concept.id)}
+                apiBase={apiBase}
+                fetcher={fetcher}
+                onChange={onChange}
+              />
+            ))}
+          </div>
+        ))}
 
       <DirecteurArtistique photo={photo} apiBase={apiBase} fetcher={fetcher} onChange={onChange} />
     </section>

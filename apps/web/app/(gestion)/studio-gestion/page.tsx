@@ -41,6 +41,7 @@ function StudioGestionContenu() {
         fetcher={api}
         uploaderFichier={uploaderDirect}
         obtenirJeton={getToken}
+        immersif={false}
       />
     </div>
   );

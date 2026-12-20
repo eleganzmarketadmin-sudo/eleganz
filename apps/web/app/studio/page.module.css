@@ -1,47 +1,84 @@
-.page {
+/* Écran avant connexion de l'accès indépendant au Studio Créatif IA (20 déc.
+   2026, refonte visuelle — voir page.tsx et StudioShell.module.css pour le
+   contexte complet). Même traitement sombre + accent doré que la coquille
+   immersive, pour que la transition entre "pas encore connecté" et "connecté"
+   ne saute pas aux yeux. On utilise ici --color-or/--color-or-texte
+   directement (pas de redéfinition locale de --color-violet nécessaire :
+   cette page n'affiche aucun composant du Studio qui en dépend). */
+.pageAvantConnexion {
+  min-height: 100vh;
+  background: var(--color-encre-fixe);
+  color: #f0efe9;
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-}
-
-.corps {
-  flex: 1;
-  max-width: 1100px;
-  margin: 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-6);
   padding: var(--espace-6) var(--espace-5);
-  width: 100%;
 }
 
-.entete {
-  margin-bottom: var(--espace-5);
+.marqueAvantConnexion {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  color: inherit;
 }
 
-.titre {
-  margin-bottom: var(--espace-2);
+.marqueAvantConnexion:hover {
+  text-decoration: none;
 }
 
-.sousTitre {
-  color: var(--color-texte-muted);
-  max-width: 70ch;
+.pastilleMarque {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-or);
+  color: var(--color-or);
 }
 
-.blocConnexion {
-  border: 2px solid var(--color-ink);
+.nomMarque {
+  display: block;
+  font-weight: 700;
+  font-size: 1.125rem;
+  letter-spacing: 0.02em;
+  color: #f0efe9;
+}
+
+.sousNomMarque {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-or);
+}
+
+.carteAvantConnexion {
+  border: 1px solid rgba(240, 239, 233, 0.16);
   padding: var(--espace-5);
   display: flex;
   flex-direction: column;
-  gap: var(--espace-3);
+  gap: var(--espace-4);
   align-items: start;
   max-width: 480px;
+  width: 100%;
 }
 
 .lienConnexion {
-  background: var(--color-violet-texte);
-  color: #fff;
+  background: var(--color-or);
+  color: var(--color-encre-fixe);
   padding: var(--espace-2) var(--espace-4);
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   font-weight: 600;
   text-decoration: none;
+}
+
+.lienRetourAvantConnexion {
+  color: #b9b8b0;
+  font-size: 0.875rem;
 }

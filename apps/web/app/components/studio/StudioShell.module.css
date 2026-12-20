@@ -1,6 +1,26 @@
+/* Refonte visuelle du 20 déc. 2026 (retour propriétaire, maquette de
+   référence jointe — "rendu et présentation semblable... et les couleurs") :
+   accent doré sur fond sombre, bloc de marque, icônes par menu. Les jetons
+   --color-violet/--color-violet-texte sont la couleur de référence SITE
+   ENTIER du module Studio (voir globals.css, badge "19 déc. 2026") —
+   utilisée par exemple dans ModulesMenu.module.css pour le repère "quel
+   module ?" sur la page d'accueil. On ne touche PAS cette valeur globale :
+   au lieu de ça, on la redéfinit seulement DANS ce sous-arbre (.coquille),
+   en réutilisant --color-or/--color-or-texte (déjà validés AA dans les deux
+   modes clair/sombre, voir globals.css) — tout composant du Studio qui lit
+   déjà var(--color-violet-texte) (StudioWorkspace, GalerieValidation,
+   DesignCollections, ExportParametres, DirecteurArtistique...) en profite
+   aussitôt, sans modifier huit fichiers séparément, et sans jamais changer
+   la couleur de Studio vue depuis l'extérieur (page d'accueil, menu Gestion).
+   Aucun angle arrondi : le système ELEGANZ n'en a nulle part (voir
+   --rayon: 0px, globals.css) — l'accent actif est un filet, jamais une
+   "pastille". */
 .coquille {
+  --color-violet: var(--color-or);
+  --color-violet-texte: var(--color-or-texte);
+
   display: grid;
-  grid-template-columns: minmax(200px, 240px) 1fr;
+  grid-template-columns: minmax(220px, 260px) 1fr;
   gap: var(--espace-5);
   align-items: start;
 }
@@ -11,11 +31,92 @@
   }
 }
 
+/* Coquille immersive (accès indépendant, /studio) — porte tout le chrome de
+   la page (plus de SiteHeader/Footer du site public au-dessus, voir
+   page.tsx) : fond sombre plein viewport, barre latérale pleine hauteur. */
+.coquilleImmersive {
+  gap: 0;
+  min-height: 100vh;
+  background: var(--color-encre-fixe);
+  color: #f0efe9;
+}
+
+@media (max-width: 760px) {
+  .coquilleImmersive {
+    min-height: 0;
+  }
+}
+
 .barreLaterale {
   border: 2px solid var(--color-ink);
   padding: var(--espace-4);
   position: sticky;
   top: var(--espace-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-4);
+}
+
+.coquilleImmersive .barreLaterale {
+  border: none;
+  border-right: 1px solid rgba(240, 239, 233, 0.12);
+  padding: var(--espace-5) var(--espace-4);
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  background: var(--color-encre-fixe);
+  color: #f0efe9;
+}
+
+@media (max-width: 760px) {
+  .coquilleImmersive .barreLaterale {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid rgba(240, 239, 233, 0.12);
+  }
+}
+
+/* Bloc de marque "ELEGANZ CREATIVE STUDIO AI" (coquille immersive
+   uniquement, voir StudioShell.tsx) — lockup icône + libellé deux lignes,
+   même esprit que la maquette de référence. */
+.marque {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-3);
+  color: inherit;
+  margin-bottom: var(--espace-2);
+}
+
+.marque:hover {
+  text-decoration: none;
+}
+
+.pastilleMarque {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--color-or);
+  color: var(--color-or);
+}
+
+.nomMarque {
+  display: block;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f0efe9;
+}
+
+.sousNomMarque {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-or);
 }
 
 .etiquetteBarre {
@@ -23,7 +124,7 @@
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--color-texte-muted);
-  margin: 0 0 var(--espace-3);
+  margin: 0;
 }
 
 .listeMenus {
@@ -33,16 +134,17 @@
   gap: var(--espace-1);
   margin: 0;
   padding: 0;
+  flex: 1;
 }
 
 .itemMenu {
   width: 100%;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: var(--espace-3);
   background: none;
   border: 1px solid transparent;
+  border-left: 3px solid transparent;
   padding: var(--espace-2) var(--espace-3);
   cursor: pointer;
   font: inherit;
@@ -50,14 +152,43 @@
   text-align: left;
 }
 
+.coquilleImmersive .itemMenu {
+  color: #d7d6ce;
+}
+
 .itemMenu:hover {
   border-color: var(--color-border);
 }
 
+.coquilleImmersive .itemMenu:hover {
+  border-color: rgba(240, 239, 233, 0.2);
+  background: rgba(240, 239, 233, 0.04);
+}
+
 .itemMenuActif {
-  border-color: var(--color-violet-texte);
-  border-width: 2px;
+  border-left-color: var(--color-violet-texte);
   font-weight: 600;
+  color: var(--color-ink);
+}
+
+.coquilleImmersive .itemMenuActif {
+  background: rgba(217, 166, 26, 0.12);
+  color: #f0efe9;
+}
+
+.iconeMenu {
+  flex: none;
+  color: var(--color-texte-muted);
+}
+
+.itemMenuActif .iconeMenu {
+  color: var(--color-violet-texte);
+}
+
+.libelleMenu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .badgeBientot {
@@ -67,8 +198,26 @@
   color: var(--color-texte-muted);
 }
 
+.retourSite {
+  font-size: 0.8125rem;
+  color: #b9b8b0;
+  padding-top: var(--espace-3);
+  border-top: 1px solid rgba(240, 239, 233, 0.12);
+}
+
 .contenu {
   min-height: 300px;
+}
+
+.coquilleImmersive .contenu {
+  padding: var(--espace-5) var(--espace-6);
+  max-width: 1400px;
+}
+
+@media (max-width: 760px) {
+  .coquilleImmersive .contenu {
+    padding: var(--espace-4);
+  }
 }
 
 .bientotDisponible {

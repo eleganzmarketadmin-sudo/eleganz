@@ -206,6 +206,38 @@ export class StudioService {
     return photo;
   }
 
+  /**
+   * "La gestion des erreurs" / "la reprise après interruption" (cahier des
+   * charges, audit du 19-20 déc. 2026) : avant cette méthode, une photo
+   * passée en ECHEC (ex. le bug esModuleInterop corrigé en 97197df) restait
+   * bloquée là pour toujours — aucune route ne la remettait jamais en file,
+   * et l'interface affichait même "Traitement en cours..." sous le message
+   * d'erreur (voir GalerieValidation.tsx, corrigé le même jour), ce qui
+   * laissait croire à un blocage silencieux alors que rien n'était prévu
+   * pour en sortir. Cette route ne retraite rien elle-même : elle remet
+   * juste la photo en IMPORTEE, efface l'erreur et le diagnostic précédents
+   * (des données d'un essai qui n'a jamais abouti, jamais affichées comme
+   * si elles décrivaient un résultat réel), et laisse StudioProcessingService
+   * la reprendre à son prochain tick (5 secondes), exactement comme une
+   * photo neuve. (`diagnostic` n'est jamais écrit en base en cas d'échec —
+   * voir studio-processing.service.ts::traiterUnePhoto — donc seul `erreur`
+   * a besoin d'être explicitement effacé ici.)
+   */
+  async reessayerPhoto(userId: string, photoId: string, shopId?: string) {
+    const photo = await this.prisma.studioPhoto.findUnique({ where: { id: photoId }, include: { project: true } });
+    if (!photo) throw new NotFoundException("Photo introuvable.");
+    this.verifierAcces(photo.project, userId, shopId);
+    if (photo.statut !== "ECHEC") {
+      throw new BadRequestException(
+        `Cette photo n'est pas en échec (statut actuel : ${photo.statut}) — rien à réessayer.`,
+      );
+    }
+    return this.prisma.studioPhoto.update({
+      where: { id: photoId },
+      data: { statut: "IMPORTEE", erreur: null },
+    });
+  }
+
   // ─────────────────────────────────────────────────────────────────────
   // Grille qualité à 100 points (19 déc. 2026, étape 5 "Qualité", §13 du
   // cahier des charges). Les 2 critères automatiques (nettete_details,

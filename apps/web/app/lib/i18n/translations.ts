@@ -443,6 +443,8 @@ const fr: Dictionnaire = {
   studio_enFileAttente: "En file d'attente…",
   studio_aucunePhoto: "Aucune photo importée dans ce projet pour l'instant.",
   studio_echecTraitement: "Échec du traitement de cette photo",
+  studio_actionReessayer: "Réessayer",
+  studio_reessaiEnCours: "Nouvelle tentative…",
   studio_diagDimensions: "Dimensions",
   studio_diagExposition: "Exposition mesurée",
   studio_diagContraste: "Contraste mesuré",
@@ -500,6 +502,7 @@ const fr: Dictionnaire = {
   // StudioShell.tsx.
   studio_navigationPrincipale: "Navigation du Studio Créatif IA",
   studio_titreApplication: "Studio Créatif IA",
+  studio_retourSite: "Retour au site ELEGANZ",
   studio_menuAccueilProjets: "Accueil / Projets",
   studio_menuStudioCreatif: "Studio créatif",
   studio_menuDesignCollections: "Design et collections",
@@ -3645,6 +3648,8 @@ const en: Dictionnaire = {
   studio_enFileAttente: "In queue…",
   studio_aucunePhoto: "No photos imported in this project yet.",
   studio_echecTraitement: "Processing failed for this photo",
+  studio_actionReessayer: "Retry",
+  studio_reessaiEnCours: "Retrying…",
   studio_diagDimensions: "Dimensions",
   studio_diagExposition: "Measured exposure",
   studio_diagContraste: "Measured contrast",
@@ -3692,6 +3697,7 @@ const en: Dictionnaire = {
 
   studio_navigationPrincipale: "Creative Studio AI navigation",
   studio_titreApplication: "Creative Studio AI",
+  studio_retourSite: "Back to ELEGANZ",
   studio_menuAccueilProjets: "Home / Projects",
   studio_menuStudioCreatif: "Creative studio",
   studio_menuDesignCollections: "Design and collections",
