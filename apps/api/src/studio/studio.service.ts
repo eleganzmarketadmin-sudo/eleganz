@@ -156,6 +156,26 @@ export class StudioService {
       throw new BadRequestException("Cette clé de stockage ne correspond pas à ce projet.");
     }
 
+    // Audit QA du 19 déc. 2026 : la limite "import par lot jusqu'à 15 photos"
+    // n'existait jusqu'ici que côté client (StudioWorkspace.tsx,
+    // MAX_PHOTOS_PAR_IMPORT) — un appel direct à cette route, en boucle,
+    // pouvait saturer la file d'attente de StudioProcessingService sans
+    // aucune limite réelle. On applique ici la même marge de confort, mais
+    // sur les photos PAS ENCORE TERMINÉES (IMPORTEE/EN_PRODUCTION) plutôt que
+    // sur le total du projet : un projet qui accumule, au fil du temps, des
+    // dizaines de photos déjà PRETE/ECHEC reste parfaitement légitime — ce
+    // qu'il faut éviter, c'est un lot massif qui engorgerait la file en une
+    // seule fois (le risque que le commentaire du composant front décrit).
+    const MAX_PHOTOS_EN_ATTENTE_PAR_PROJET = 15;
+    const enAttente = await this.prisma.studioPhoto.count({
+      where: { projectId, statut: { in: ["IMPORTEE", "EN_PRODUCTION"] } },
+    });
+    if (enAttente >= MAX_PHOTOS_EN_ATTENTE_PAR_PROJET) {
+      throw new BadRequestException(
+        `Trop de photos en attente de traitement pour ce projet (${MAX_PHOTOS_EN_ATTENTE_PAR_PROJET} maximum à la fois). Attendez que le lot en cours se termine avant d'en importer d'autres.`,
+      );
+    }
+
     return this.prisma.studioPhoto.create({
       data: {
         id: randomUUID(),
