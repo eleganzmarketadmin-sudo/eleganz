@@ -33,12 +33,22 @@
 
 /* Coquille immersive (accès indépendant, /studio) — porte tout le chrome de
    la page (plus de SiteHeader/Footer du site public au-dessus, voir
-   page.tsx) : fond sombre plein viewport, barre latérale pleine hauteur. */
+   page.tsx) : fond sombre plein viewport, barre latérale pleine hauteur.
+   IMPORTANT (correctif du 20 déc. 2026, régression découverte par
+   l'utilisateur — import et options invisibles) : `color` ne doit JAMAIS
+   être posé ici. Cette classe enveloppe À LA FOIS .barreLaterale ET
+   .contenu (StudioWorkspace, GalerieValidation, etc.) ; `color` est une
+   propriété héritée, donc la poser ici le fait couler dans TOUT le contenu
+   principal, qui garde lui son propre fond clair (ou suit le thème clair/
+   sombre normal du site) — texte quasi blanc sur fond clair, invisible.
+   Le fond sombre reste ici (visible seulement derrière .barreLaterale et
+   dans les marges, jamais sous .contenu qui pose désormais son propre
+   fond explicite ci-dessous) ; la couleur de texte sombre est posée
+   UNIQUEMENT sur .barreLaterale (règle plus bas), jamais plus haut. */
 .coquilleImmersive {
   gap: 0;
   min-height: 100vh;
   background: var(--color-encre-fixe);
-  color: #f0efe9;
 }
 
 @media (max-width: 760px) {
@@ -212,6 +222,13 @@
 .coquilleImmersive .contenu {
   padding: var(--espace-5) var(--espace-6);
   max-width: 1400px;
+  /* Panneau clair autonome (voir le commentaire de .coquilleImmersive) :
+     suit le thème clair/sombre normal du site, jamais le fond fixe sombre
+     de la barre latérale — exactement comme la maquette de référence
+     (barre sombre + contenu clair). */
+  background: var(--color-surface);
+  color: var(--color-ink);
+  min-height: 100vh;
 }
 
 @media (max-width: 760px) {

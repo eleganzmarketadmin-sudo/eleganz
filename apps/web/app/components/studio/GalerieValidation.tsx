@@ -4,6 +4,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useLocale } from "../../lib/i18n/LocaleContext";
 import type { Fetcher, ErreurApi, ProjetResume, ProjetDetail, Photo, Concept, VerdictQualite } from "./StudioWorkspace";
 import { DirecteurArtistique } from "./DirecteurArtistique";
+import { estEchecStructurelNonRecuperable } from "./erreurs-photo";
 import styles from "./GalerieValidation.module.css";
 
 /**
@@ -209,15 +210,21 @@ function SectionPhotoGalerie({
               <p className={styles.erreurPhoto}>
                 <strong>{t("studio_echecTraitement")}</strong> — {photo.erreur}
               </p>
-              {erreurReessai && <p className={styles.erreurPhoto}>{erreurReessai}</p>}
-              <button
-                type="button"
-                className={styles.boutonReessayer}
-                disabled={reessaiEnCours}
-                onClick={reessayer}
-              >
-                {reessaiEnCours ? t("studio_reessaiEnCours") : t("studio_actionReessayer")}
-              </button>
+              {estEchecStructurelNonRecuperable(photo.erreur) ? (
+                <p className={styles.erreurPhoto}>{t("studio_echecNonRecuperable")}</p>
+              ) : (
+                <>
+                  {erreurReessai && <p className={styles.erreurPhoto}>{erreurReessai}</p>}
+                  <button
+                    type="button"
+                    className={styles.boutonReessayer}
+                    disabled={reessaiEnCours}
+                    onClick={reessayer}
+                  >
+                    {reessaiEnCours ? t("studio_reessaiEnCours") : t("studio_actionReessayer")}
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>

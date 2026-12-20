@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLocale } from "../../lib/i18n/LocaleContext";
+import { estEchecStructurelNonRecuperable } from "./erreurs-photo";
 import styles from "./StudioWorkspace.module.css";
 
 /**
@@ -407,15 +408,21 @@ function PhotoCard({
         <div className={styles.blocEchec}>
           <strong>{t("studio_echecTraitement")}</strong>
           <p>{photo.erreur}</p>
-          {erreurReessai && <p>{erreurReessai}</p>}
-          <button
-            type="button"
-            className={styles.boutonReessayer}
-            disabled={reessaiEnCours}
-            onClick={reessayer}
-          >
-            {reessaiEnCours ? t("studio_reessaiEnCours") : t("studio_actionReessayer")}
-          </button>
+          {estEchecStructurelNonRecuperable(photo.erreur) ? (
+            <p>{t("studio_echecNonRecuperable")}</p>
+          ) : (
+            <>
+              {erreurReessai && <p>{erreurReessai}</p>}
+              <button
+                type="button"
+                className={styles.boutonReessayer}
+                disabled={reessaiEnCours}
+                onClick={reessayer}
+              >
+                {reessaiEnCours ? t("studio_reessaiEnCours") : t("studio_actionReessayer")}
+              </button>
+            </>
+          )}
         </div>
       </div>
     );
